@@ -19,6 +19,10 @@ if not exist "%INDIR%" (
 )
 echo [提示] 正在打标：%INDIR%
 "%PY%" "%~dp0tagger_filter.py" --input "%INDIR%" --device cpu --lang zh
+if errorlevel 1 (
+  echo [错误] 打标失败，未生成可用 CSV。
+  exit /b 1
+)
 echo.
 echo [提示] CSV 已保存到：%~dp0data\tagged\
 echo [提示] 双击 "启动复核台.bat" 进行人工复核与导出。

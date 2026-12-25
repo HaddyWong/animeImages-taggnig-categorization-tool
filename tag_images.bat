@@ -19,6 +19,10 @@ if not exist "%INDIR%" (
 )
 echo [INFO] Tagging folder: %INDIR%
 "%PY%" "%~dp0tagger_filter.py" --input "%INDIR%" --device cpu --lang en
+if errorlevel 1 (
+  echo [ERROR] Tagging failed; no usable CSV was produced.
+  exit /b 1
+)
 echo.
 echo [INFO] CSV saved under: %~dp0data\tagged\
 echo [INFO] Double-click "start_review.bat" to review and export.

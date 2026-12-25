@@ -8,6 +8,7 @@ be tuned without re-running the model if raw scores are exported.
 import argparse
 import csv
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -221,8 +222,13 @@ def main():
             print(k, top_n(v, 8))
         return 0
     out_path = Path(args.out)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
     review_path = Path(args.review) if args.review else out_path.with_name("review_" + out_path.name)
+    if out_path.resolve() == review_path.resolve():
+        raise ValueError("--review must be different from --out")
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    review_path.parent.mkdir(parents=True, exist_ok=True)
+    tmp_out = out_path.with_name(".%s.%d.part" % (out_path.name, os.getpid()))
+    tmp_review = review_path.with_name(".%s.%d.part" % (review_path.name, os.getpid()))
 
     fields = [
         "file", "status", "reasons", "top_character", "char_score",
@@ -234,28 +240,44 @@ def main():
     ]
     counts = {"auto_accept": 0, "review": 0, "reject": 0}
 
-    with out_path.open("w", newline="", encoding="utf-8-sig") as fout, \
-         review_path.open("w", newline="", encoding="utf-8-sig") as frev:
-        writer = csv.DictWriter(fout, fieldnames=fields)
-        rev_writer = csv.DictWriter(frev, fieldnames=fields)
-        writer.writeheader()
-        rev_writer.writeheader()
+    try:
+        with tmp_out.open("w", newline="", encoding="utf-8-sig") as fout, \
+             tmp_review.open("w", newline="", encoding="utf-8-sig") as frev:
+            writer = csv.DictWriter(fout, fieldnames=fields)
+            rev_writer = csv.DictWriter(frev, fieldnames=fields)
+            writer.writeheader()
+            rev_writer.writeheader()
 
-        for i, path in enumerate(files, 1):
+            for i, path in enumerate(files, 1):
+                try:
+                    with Image.open(path) as im:
+                        img = ImageOps.exif_transpose(im).convert("RGB")
+                except Exception as exc:
+                    row = {"file": str(path), "status": "reject",
+                           "reasons": "corrupt_or_unreadable: " + str(exc)}
+                else:
+                    try:
+                        raw = tagger(img, threshold=pipeline_threshold(tagger, args.min_score))
+                        cats = extract_categories(raw)
+                        row = {"file": str(path), **classify(cats, th)}
+                    except Exception as exc:
+                        raise RuntimeError("tagger inference failed for %s: %s" % (path, exc)) from exc
+                counts[row["status"]] = counts.get(row["status"], 0) + 1
+                writer.writerow(row)
+                if row["status"] in ("review", "error"):
+                    rev_writer.writerow(row)
+                if i % 10 == 0 or i == len(files):
+                    print(f"[{i}/{len(files)}] {counts}", flush=True)
+
+        os.replace(tmp_review, review_path)
+        os.replace(tmp_out, out_path)
+    except BaseException:
+        for partial in (tmp_out, tmp_review):
             try:
-                with Image.open(path) as im:
-                    img = ImageOps.exif_transpose(im).convert("RGB")
-                raw = tagger(img, threshold=pipeline_threshold(tagger, args.min_score))
-                cats = extract_categories(raw)
-                row = {"file": str(path), **classify(cats, th)}
-            except Exception as exc:
-                row = {"file": str(path), "status": "reject", "reasons": "corrupt_or_unreadable: " + str(exc)}
-            counts[row["status"]] = counts.get(row["status"], 0) + 1
-            writer.writerow(row)
-            if row["status"] in ("review", "error"):
-                rev_writer.writerow(row)
-            if i % 10 == 0 or i == len(files):
-                print(f"[{i}/{len(files)}] {counts}", flush=True)
+                partial.unlink()
+            except OSError:
+                pass
+        raise
 
     print(M["done"], counts)
     print(M["csv"] + ":", out_path)

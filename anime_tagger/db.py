@@ -6,6 +6,7 @@ of truth for paths, auto tags, human decisions, history and archive moves.
 """
 import argparse
 import csv
+import hashlib
 import json
 import re
 import shutil
@@ -336,6 +337,8 @@ def upsert_row(conn, raw, preserve_human=True, source="import", archive_root=Non
     for k in CSV_COLS:
         if k in ("file", "created_at", "updated_at"):
             continue
+        if k == "original_file" and existing[k]:
+            continue
         if k in ("human_status", "human_note", "human_rating") and preserve_human:
             if not row.get(k):
                 continue
@@ -496,13 +499,21 @@ def scan_import(source_dir, image_exts=None):
     return {"images": [str(p) for p in files], "csvs": csvs}
 
 
+def file_sha256(path):
+    digest = hashlib.sha256()
+    with Path(path).open("rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
 def import_dataset(conn, source_dir, name, csv_path=None, library_dir=None,
                    copy=True, image_exts=None, preserve_human=True):
-    """Import an external image folder (+ optional CSV) as a new dataset batch.
+    """Import an external folder, matching full paths before unique basenames.
 
-    Supports the tool's own 28-column format and a generic
-    `file/image_path/name` + `tags/tag_string` [, `rating`] Danbooru-style CSV.
-    Rows without a CSV entry are imported bare for later tagging.
+    Copy mode is idempotent within the destination library: identical file
+    content is reused instead of creating another ``_1`` copy. Existing
+    non-empty original_file values are protected by upsert_row().
     """
     exts = set(image_exts or IMAGE_EXTS)
     name = safe_dataset_name(name)
@@ -511,54 +522,93 @@ def import_dataset(conn, source_dir, name, csv_path=None, library_dir=None,
         raise ValueError("source folder not found: %s" % source_dir)
     lib = Path(library_dir) if library_dir else (BASE / "data" / "library" / name)
     lib.mkdir(parents=True, exist_ok=True)
-    ensure_dataset(conn, name, source="import", note=str(source_dir))
 
     files = [p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in exts]
-    dest_of, n_copied = {}, 0
-    for p in files:
-        if copy:
-            dst = unique_copy(str(p), lib)
-            n_copied += 1
-        else:
-            dst = str(p.resolve())
-        dest_of[str(Path(p).resolve()).lower()] = dst
-        dest_of[p.name.lower()] = dst
+    dest_of, by_dst, by_name = {}, {}, {}
+    hash_to_dest = {}
+    if copy:
+        for old in lib.rglob("*"):
+            if old.is_file() and old.suffix.lower() in exts:
+                try:
+                    hash_to_dest[file_sha256(old)] = str(old)
+                except OSError:
+                    continue
 
-    rows = read_csv_rows(csv_path) if csv_path and Path(csv_path).exists() else []
-    own_fmt = bool(rows) and "file" in rows[0] and any(
-        k in rows[0] for k in ("general_tags", "raw_scores", "status", "top_character"))
-    generic_key = next((k for k in ("file", "image_path", "name", "filename")
-                        if rows and k in rows[0]), None)
-    tag_key = next((k for k in ("tags", "tag_string", "general_tags", "tag")
-                    if rows and k in rows[0]), None)
+    new_files = []
+    try:
+        for p in files:
+            if copy:
+                digest = file_sha256(p)
+                dst = hash_to_dest.get(digest)
+                if not dst or not Path(dst).is_file():
+                    dst = unique_copy(str(p), lib)
+                    new_files.append(dst)
+                    hash_to_dest[digest] = dst
+            else:
+                dst = str(p.resolve())
+            abs_key = str(Path(p).resolve()).lower()
+            rel_key = p.relative_to(root).as_posix().lower()
+            dest_of[abs_key] = dst
+            dest_of[rel_key] = dst
+            by_dst[dst] = abs_key
+            by_name.setdefault(p.name.lower(), set()).add(dst)
+        n_copied = len(new_files)
 
-    n_rows, n_with_tags, covered = 0, 0, set()
-    if rows and (own_fmt or (generic_key and tag_key)):
-        for r in rows:
-            src_fp = str(r.get("file") or r.get(generic_key) or "")
-            dst = dest_of.get(str(Path(src_fp).resolve()).lower()) or dest_of.get(Path(src_fp).name.lower())
-            if not dst:
-                continue
-            covered.update(k for k, v in dest_of.items() if v == dst)
-            row = dict(r)
-            row["file"] = dst
-            row["dataset"] = name
-            if not own_fmt:
-                tags = [t.strip() for t in re.split(r"[,;|]+", str(r.get(tag_key) or "")) if t.strip()]
-                row["general_tags"] = "|".join(tags)
-                row["general_tag_count"] = len(tags)
-                row["rating"] = _map_rating(r.get("rating"))
-            if upsert_row(conn, row, preserve_human=preserve_human, source="dataset_import"):
-                n_rows += 1
-                n_with_tags += 1
-    bare = [p for p in files if str(Path(p).resolve()).lower() not in covered]
+        with conn:
+            ensure_dataset(conn, name, source="import", note=str(source_dir))
+            rows = read_csv_rows(csv_path) if csv_path and Path(csv_path).exists() else []
+            own_fmt = bool(rows) and "file" in rows[0] and any(
+                k in rows[0] for k in ("general_tags", "raw_scores", "status", "top_character"))
+            generic_key = next((k for k in ("file", "image_path", "name", "filename")
+                                if rows and k in rows[0]), None)
+            tag_key = next((k for k in ("tags", "tag_string", "general_tags", "tag")
+                            if rows and k in rows[0]), None)
 
-    for p in bare:
-        dst = dest_of.get(str(Path(p).resolve()).lower())
-        if dst and upsert_row(conn, {"file": dst, "dataset": name},
-                              preserve_human=preserve_human, source="dataset_import"):
-            n_rows += 1
-    conn.commit()
+            n_rows, n_with_tags, covered = 0, 0, set()
+            if rows and (own_fmt or (generic_key and tag_key)):
+                for r in rows:
+                    src_fp = str(r.get("file") or r.get(generic_key) or "")
+                    src_path = Path(src_fp)
+                    if src_path.is_absolute():
+                        dst = dest_of.get(str(src_path.resolve()).lower())
+                    else:
+                        dst = (dest_of.get(str((root / src_path).resolve()).lower())
+                               or dest_of.get(src_path.as_posix().lower()))
+                        if not dst and src_fp:
+                            candidates = by_name.get(src_path.name.lower(), set())
+                            if len(candidates) > 1:
+                                raise ValueError(
+                                    "ambiguous basename in CSV: %s; use its relative folder path" % src_fp)
+                            if candidates:
+                                dst = next(iter(candidates))
+                    if not dst:
+                        continue
+                    covered.add(by_dst[dst])
+                    row = dict(r)
+                    row["file"] = dst
+                    row["dataset"] = name
+                    if not own_fmt:
+                        tags = [t.strip() for t in re.split(r"[,;|]+", str(r.get(tag_key) or "")) if t.strip()]
+                        row["general_tags"] = "|".join(tags)
+                        row["general_tag_count"] = len(tags)
+                        row["rating"] = _map_rating(r.get("rating"))
+                    if upsert_row(conn, row, preserve_human=preserve_human, source="dataset_import"):
+                        n_rows += 1
+                        n_with_tags += 1
+            bare = [p for p in files if str(Path(p).resolve()).lower() not in covered]
+
+            for p in bare:
+                dst = dest_of.get(str(Path(p).resolve()).lower())
+                if dst and upsert_row(conn, {"file": dst, "dataset": name},
+                                      preserve_human=preserve_human, source="dataset_import"):
+                    n_rows += 1
+    except BaseException:
+        for dst in new_files:
+            try:
+                Path(dst).unlink()
+            except OSError:
+                pass
+        raise
     return {"name": name, "images": len(files), "copied": n_copied, "rows": n_rows,
             "with_tags": n_with_tags, "library": str(lib), "format": "own" if own_fmt else
             ("generic" if (generic_key and tag_key) else "none")}

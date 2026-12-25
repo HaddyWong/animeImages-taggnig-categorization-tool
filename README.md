@@ -120,6 +120,7 @@ Every entrypoint has a Chinese and an English launcher; the language you launch 
 - Uses the portable CPU-only torch: universal across AMD / NVIDIA, roughly 10 s per image.
 - Passes `--lang zh` or `--lang en` to `tagger_filter.py` for localized console output.
 - Writes `data\tagged\auto_YYYYMMDD_HHMMSS.csv` and `review_auto_YYYYMMDD_HHMMSS.csv`.
+- Unreadable images become `reject` rows and processing continues. Model, GPU, or system failures abort the whole run with a non-zero exit code; temporary CSVs are removed and are not imported as successful results.
 - To use GPU acceleration (typically several times faster than CPU), see Section 7.
 
 ### `启动复核台.bat` / `start_review.bat`
@@ -346,7 +347,7 @@ python\python.exe backfill_from_archive.py --csv "data\tagged\all_archived.csv"
 
 The right side of the **Tagging & export** toolbar offers **Import external data** and **Batch manager**, so someone else's tagged dataset can be merged into your library with training provenance:
 
-- **Import external data**: enter an image folder path (optionally a tagging CSV). Images are **copied** into `data\library\<batch>\` (originals untouched) and recorded under the batch name. Two CSV formats are supported: this tool's 28-column format (lossless), or Danbooru-style `file, tags[, rating]` (tags split on comma/semicolon, rating mapped to s/q/e). Images not covered by the CSV are still imported bare for later tagging.
+- **Import external data**: enter an image folder path (optionally a tagging CSV). Images are **copied** into `data\library\<batch>\` (originals untouched) and recorded under the batch name. Identical file content is reused on repeated import instead of creating duplicate copies. CSV paths are matched by absolute path or source-root-relative path first; a basename-only match is accepted only when it is unique, and ambiguous names abort the import. Two CSV formats are supported: this tool's 28-column format (lossless), or Danbooru-style `file, tags[, rating]` (tags split on comma/semicolon, rating mapped to s/q/e). Images not covered by the CSV are still imported bare for later tagging. Failed imports roll back database rows and remove newly created copies.
 - **Confirmation dialogs**: exports (review CSV / 3-library index / merged batch export) and archiving also ask for confirmation and show how many rows will be written.
 - **Collapsed by default**: both photo walls start collapsed and are toggled with a small **image-logo button** in the toolbar (state remembered); advanced toolbars (bulk + archive) also start collapsed behind **More tools / Hide tools** on Tagging & export. Filter bars stay visible so both pages can filter photos immediately. *Hide toolbars* works on both pages, collapsing every filter/advanced bar and the chips while keeping the top bar and common buttons; persisted, with a language-aware label.
 - **Light / dark theme**: the moon / sun button in the top bar switches between the default dark theme and a light theme; the choice is stored in `localStorage`.
