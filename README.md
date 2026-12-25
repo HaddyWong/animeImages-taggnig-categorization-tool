@@ -183,7 +183,8 @@ Auto status (`status`):
 | `top_character` / `char_score` | Highest-confidence named character and score |
 | `runner_up_character` / `runner_up_score` | Second-best character and score (ambiguity check) |
 | `top_style` / `style_score` | Style tag and score |
-| `rating` / `rating_score` | Danbooru rating `rating:s` / `rating:q` / `rating:e` and top-class score |
+| `rating` / `rating_score` | Effective Danbooru rating (`rating:s` / `rating:q` / `rating:e`) and model top-class score |
+| `human_rating` | Manual rating override appended on review export; when set, `rating` reflects this value and is used for filtering and archiving |
 | `general_tag_count` / `general_tags` | Count and `\|`-separated list of passing general tags |
 | `style_tags` / `copyright_tags` / `character_candidates` | Style / IP / character candidate lists |
 | `ai_generated_score` / `ai_assisted_score` / `official_art_score` / `photo_medium_score` | Weak AI-related meta-head scores |
@@ -211,16 +212,20 @@ The workbench ships with a full Chinese/English dictionary (`I18N` in `review_gu
 |---|---|
 | Auto decision | All / Auto: pass / Auto: review / Auto: reject (filters `status`) |
 | Human review | All / Unreviewed / Human: pass / Human: maybe / Human: reject (filters `human_status`) |
-| Rating | All / `rating:s` / `rating:q` / `rating:e` |
+| Rating | All / `rating:s` (safe) / `rating:q` (questionable) / `rating:e` (explicit), localized in both languages; matches the **effective** rating including manual overrides |
 | Rating sanity | All / OK / Caution / Borderline-conflict / No score |
 | AI signal | All / High-confidence AI / Likely AI / Likely AI-assisted / None |
 | Keyword | Matches filename, character, tags, reasons, notes |
 
 A typical review queue is **Auto: review + Human: Unreviewed**.
 
+### Manual rating override (i18n)
+
+Every card and the full-size modal include a **Manual rating** row with `s / q / e` buttons plus **Restore auto**. Clicking a rating sets `human_rating` and updates the effective `rating` (shown with a "Manual rating" tag on the card); the rating sanity verdict still displays the model's raw `s/q/e` probabilities for reference. The header also offers a **Bulk set manual rating** dropdown + **Apply rating** button acting on the current filter. All rating labels, tooltips, hints and stat counts are localized in both Chinese and English, and rating changes are covered by **Undo last bulk** / single-row undo like human status marks.
+
 ### Card contents
 
-Each card shows a thumbnail, auto badge (top-left), human badge (top-right, white outline), filename, character and score, rating plus raw `s/q/e` scores, one-line rating sanity verdict, AI generated / assisted / photo scores with badges, IP, general tags, and failed-check reasons. Thumbnails are generated and cached server-side in `data\thumbs\` so the browser stays responsive.
+Each card shows a thumbnail, auto badge (top-left), human badge (top-right, white outline), filename, character and score, effective rating plus raw `s/q/e` scores, one-line rating sanity verdict, AI generated / assisted / photo scores with badges, IP, general tags, failed-check reasons, and the manual rating buttons. Thumbnails are generated and cached server-side in `data\thumbs\` so the browser stays responsive.
 
 ### Rating sanity rules
 
@@ -257,7 +262,7 @@ These labels originate from Danbooru community annotations, generalize poorly to
 
 ### Export
 
-"Export reviewed CSV" writes `data\tagged\<original>_reviewed.csv`, preserving all original columns plus `human_status` and `human_note`. "Open export folder" reveals the directory in Explorer.
+"Export reviewed CSV" writes `data\tagged\<original>_reviewed.csv`, preserving all original columns plus `human_status`, `human_note` and `human_rating`. "Open export folder" reveals the directory in Explorer.
 
 ---
 
@@ -279,7 +284,7 @@ data\archived\<time>\<character>\<group>[\<AI bucket>]\<filename>
 |---|---|
 | Time | Date `YYYY-MM-DD` or batch `YYYYMMDD_HHMM` |
 | Character | From `top_character`, sanitized; empty → `unknown` |
-| Group | `Human decision` (pass/maybe/reject, default), `Rating s/q/e` (s_safe/q_questionable/e_explicit), or `Auto decision` |
+| Group | `Human decision` (pass/maybe/reject, default), `Rating s/q/e` (s_safe/q_questionable/e_explicit, respecting manual rating overrides), or `Auto decision` |
 | AI bucket (optional) | When **"Split by AI generation"** is checked: `AI生成_高置信` / `AI生成_疑似` / `AI辅助` / `非AI_无信号` |
 
 - By default **only human-reviewed images are archived**; check "Include unreviewed" to archive everything (e.g. purely by rating).

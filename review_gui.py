@@ -85,6 +85,16 @@ input[type=text]{min-width:150px;cursor:text}
 .acts button.sel.ok{background:var(--ok);border-color:var(--ok);color:#fff}
 .acts button.sel.reject{background:var(--bad);border-color:var(--bad);color:#fff}
 .acts button.sel.review{background:var(--warn);border-color:var(--warn);color:#fff}
+.racts{display:flex;gap:4px;align-items:center;padding:6px 8px 8px;border-top:1px solid var(--border)}
+.racts button{flex:1;padding:3px 2px;font-size:11px}
+.racts button.sel.s{background:var(--ok);border-color:var(--ok);color:#fff}
+.racts button.sel.q{background:var(--warn);border-color:var(--warn);color:#fff}
+.racts button.sel.e{background:var(--bad);border-color:var(--bad);color:#fff}
+#mrating{display:flex;gap:6px;align-items:center;margin-top:10px}
+#mrating button{flex:1;padding:5px 2px;font-size:11px}
+#mrating button.sel.s{background:var(--ok);border-color:var(--ok);color:#fff}
+#mrating button.sel.q{background:var(--warn);border-color:var(--warn);color:#fff}
+#mrating button.sel.e{background:var(--bad);border-color:var(--bad);color:#fff}
 #modal{position:fixed;inset:0;background:#000c;display:none;z-index:30;align-items:center;justify-content:center;padding:24px}
 #modal.show{display:flex}
 #mcontent{background:var(--panel);border:1px solid var(--border);border-radius:12px;max-width:92vw;max-height:92vh;display:flex;overflow:hidden}
@@ -133,7 +143,12 @@ input[type=text]{min-width:150px;cursor:text}
       <option value="review" data-i18n="hst_review">人工：待定</option>
       <option value="reject" data-i18n="hst_reject">人工：剔除</option>
     </select>
-    <select id="rst"><option value="" data-i18n="rst_all">全部分级</option><option value="rating:s">rating:s</option><option value="rating:q">rating:q</option><option value="rating:e">rating:e</option></select>
+    <select id="rst" data-i18n-title="rst_title">
+      <option value="" data-i18n="rst_all">全部分级</option>
+      <option value="rating:s" data-i18n="rst_s">分级 s（安全）</option>
+      <option value="rating:q" data-i18n="rst_q">分级 q（存疑）</option>
+      <option value="rating:e" data-i18n="rst_e">分级 e（露骨）</option>
+    </select>
     <select id="jst" data-i18n-title="jst_title">
       <option value="" data-i18n="jst_all">全部分级判定</option>
       <option value="ok" data-i18n="jst_ok">分级合理</option>
@@ -158,6 +173,14 @@ input[type=text]{min-width:150px;cursor:text}
     <button id="br" data-i18n="br">全部剔除 (D)</button>
     <button id="bclear" data-i18n="bclear">清除人工标记</button>
     <button id="bundo" disabled data-i18n="bundo">撤销上次批量</button>
+    <span style="margin-left:8px"></span>
+    <select id="brating" data-i18n-title="brating_title">
+      <option value="rating:s" data-i18n="rst_s">分级 s（安全）</option>
+      <option value="rating:q" data-i18n="rst_q">分级 q（存疑）</option>
+      <option value="rating:e" data-i18n="rst_e">分级 e（露骨）</option>
+      <option value="" data-i18n="rating_auto">恢复自动</option>
+    </select>
+    <button id="bsetrating" data-i18n="bsetrating">应用分级</button>
     <span class="k" id="hint"></span>
   </div>
   <div class="row" style="margin-top:8px;border-top:1px solid var(--border);padding-top:8px">
@@ -201,7 +224,10 @@ const I18N={
     title:'二次元数据集人工复核台', drop:'或拖拽 CSV 到此处', load_csv:'加载服务器 CSV…', search:'搜索文件名 / 角色 / 标签',
     ast_title:'按自动打标状态筛选', ast_all:'全部自动判定', ast_auto_accept:'自动：通过', ast_review:'自动：待复核', ast_reject:'自动：剔除',
     hst_title:'按人工复核状态筛选', hst_all:'全部人工状态', hst_none:'人工：未复核', hst_pass:'人工：通过', hst_review:'人工：待定', hst_reject:'人工：剔除',
-    rst_all:'全部分级', jst_title:'按分级合理性筛选', jst_all:'全部分级判定', jst_ok:'分级合理', jst_warn:'需留意', jst_bad:'边界/冲突', jst_none:'无分数',
+    rst_title:'按分级筛选（含人工修正）', rst_all:'全部分级', rst_s:'分级 s（安全）', rst_q:'分级 q（存疑）', rst_e:'分级 e（露骨）', rating_auto:'恢复自动',
+    manual_rating_title:'人工修正分级（覆盖自动分级，用于筛选、合理性参考与归档）', card_manual_rating:'人工分级', rating_reset_title:'恢复自动分级',
+    brating_title:'批量设置人工分级（仅作用于当前筛选）', bsetrating:'应用分级',
+    jst_title:'按分级合理性筛选', jst_all:'全部分级判定', jst_ok:'分级合理', jst_warn:'需留意', jst_bad:'边界/冲突', jst_none:'无分数',
     aist_title:'按 AI 生成信号筛选（Danbooru meta 头弱信号）', aist_all:'全部 AI 信号', aist_high_ai:'高置信 AI 生成', aist_likely_ai:'疑似 AI 生成', aist_ai_assisted:'疑似 AI 辅助', aist_none:'无 AI 信号',
     export:'导出复核 CSV', openfolder:'打开导出目录', bulk_before:'一键操作（仅作用于当前筛选', bulk_after:'条）：',
     ba:'全部通过 (A)', br:'全部剔除 (D)', bclear:'清除人工标记', bundo:'撤销上次批量',
@@ -214,8 +240,10 @@ const I18N={
     shortcut_a:'快捷键 A', shortcut_s:'快捷键 S', shortcut_d:'快捷键 D',
     card_pass:'通过', card_maybe:'待定', card_reject:'剔除', card_char:'角色', card_rating:'分级', card_ip:'IP',
     card_ai:'AI 生成', card_assist:'辅助', card_photo:'照片', empty_filter:'没有符合条件的图片（可调整上方筛选条件）',
-    stat:'总 <b>{total}</b> · 自动(通过 <b>{aok}</b>/待复核 <b>{arev}</b>/剔除 <b>{arej}</b>) · 人工(通过 <b>{hok}</b>/待定 <b>{hrev}</b>/剔除 <b>{hrej}</b>/未复核 <b>{hnone}</b>) · 分级(合理 <b>{jok}</b>/留意 <b>{jwarn}</b>/边界冲突 <b>{jbad}</b>) · AI(高 <b>{aih}</b>/疑 <b>{ail}</b>/辅助 <b>{aia}</b>) · 显示 <b>{shown}</b>',
+    stat:'总 <b>{total}</b> · 自动(通过 <b>{aok}</b>/待复核 <b>{arev}</b>/剔除 <b>{arej}</b>) · 人工(通过 <b>{hok}</b>/待定 <b>{hrev}</b>/剔除 <b>{hrej}</b>/未复核 <b>{hnone}</b>) · 分级(合理 <b>{jok}</b>/留意 <b>{jwarn}</b>/边界冲突 <b>{jbad}</b>/人工修正 <b>{hr}</b>) · AI(高 <b>{aih}</b>/疑 <b>{ail}</b>/辅助 <b>{aia}</b>) · 显示 <b>{shown}</b>',
     hint_imported:'已导入 {name}，共 {n} 条', hint_marked:'已标记 1 条为{val}', hint_batch:'已一键{val} {n} 条', hint_cleared:'已清除 {n} 条人工标记', hint_undo:'已撤销上次批量操作（{n} 条）',
+    hint_rating:'已将 1 条人工分级设为 {val}', hint_rating_reset:'已恢复 1 条自动分级',
+    hint_batch_rating:'已批量设置 {n} 条分级为 {val}', hint_batch_rating_reset:'已恢复 {n} 条自动分级',
     csv_no_file:'CSV 缺少 file 列', csv_read_fail:'读取失败',
     rating_none_badge:'无分数', rating_none_msg:'未取得分级分数', rating_ok_badge:'合理', rating_ok_msg:'{top} 领先 {second} {margin}，与标签一致',
     rating_low_badge:'低置信', rating_low_msg:'最高分 {top} 低于共识阈值 {th}',
@@ -223,7 +251,7 @@ const I18N={
     rating_conflict_badge:'与标签冲突', rating_conflict_msg:'判 {top} 但有露骨标签：{tags}',
     rating_noe_badge:'缺少 e 标签', rating_noe_msg:'判 e 但未见确定性器官/性行为标签，可能误升档',
     rating_near_badge:'接近边界', rating_near_msg:'{top} 领先 {second} {margin}，建议扫一眼',
-    modal_confidence:'置信度明细', modal_rating_sanity:'分级合理性', modal_lead:'领先差值', modal_consensus:'共识阈值',
+    modal_confidence:'置信度明细', modal_rating_sanity:'分级合理性', modal_rating_override:'人工修正分级', modal_lead:'领先差值', modal_consensus:'共识阈值',
     modal_e_tags:'露骨标签(e)', modal_q_tags:'参考标签(q)', modal_none:'无', modal_ai_signal:'AI 生成信号（弱参考）',
     modal_ai_note:'（≥0.80 高置信 / ≥0.50 疑似，非鉴伪结论）', modal_pass:'通过 (A)', modal_maybe:'待定 (S)', modal_reject:'剔除 (D)', modal_prev:'← 上一张', modal_next:'下一张 →',
     export_ok:'已导出到：{path}', export_fail:'导出失败：{err}',
@@ -238,7 +266,10 @@ const I18N={
     title:'Anime Dataset Review Workbench', drop:'or drag a CSV here', load_csv:'Load server CSV…', search:'Search file / character / tags',
     ast_title:'Filter by auto tagging status', ast_all:'All auto decisions', ast_auto_accept:'Auto: pass', ast_review:'Auto: review', ast_reject:'Auto: reject',
     hst_title:'Filter by human review status', hst_all:'All human statuses', hst_none:'Human: unreviewed', hst_pass:'Human: pass', hst_review:'Human: maybe', hst_reject:'Human: reject',
-    rst_all:'All ratings', jst_title:'Filter by rating sanity', jst_all:'All rating verdicts', jst_ok:'OK', jst_warn:'Caution', jst_bad:'Borderline / conflict', jst_none:'No score',
+    rst_title:'Filter by rating (including manual override)', rst_all:'All ratings', rst_s:'Rating: s (safe)', rst_q:'Rating: q (questionable)', rst_e:'Rating: e (explicit)', rating_auto:'Restore auto',
+    manual_rating_title:'Manual rating override (overrides auto rating; used for filtering, sanity reference and archiving)', card_manual_rating:'Manual rating', rating_reset_title:'Restore auto rating',
+    brating_title:'Bulk set manual rating (current filter only)', bsetrating:'Apply rating',
+    jst_title:'Filter by rating sanity', jst_all:'All rating verdicts', jst_ok:'OK', jst_warn:'Caution', jst_bad:'Borderline / conflict', jst_none:'No score',
     aist_title:'Filter by AI-generation signal (weak Danbooru meta head)', aist_all:'All AI signals', aist_high_ai:'High-confidence AI', aist_likely_ai:'Likely AI', aist_ai_assisted:'Likely AI-assisted', aist_none:'No AI signal',
     export:'Export reviewed CSV', openfolder:'Open export folder', bulk_before:'Bulk actions (current filter only:', bulk_after:'items):',
     ba:'Pass all (A)', br:'Reject all (D)', bclear:'Clear human marks', bundo:'Undo last bulk',
@@ -251,8 +282,10 @@ const I18N={
     shortcut_a:'Shortcut A', shortcut_s:'Shortcut S', shortcut_d:'Shortcut D',
     card_pass:'Pass', card_maybe:'Maybe', card_reject:'Reject', card_char:'Character', card_rating:'Rating', card_ip:'IP',
     card_ai:'AI gen', card_assist:'Assist', card_photo:'Photo', empty_filter:'No matching images (adjust the filters above)',
-    stat:'Total <b>{total}</b> · Auto(pass <b>{aok}</b>/review <b>{arev}</b>/reject <b>{arej}</b>) · Human(pass <b>{hok}</b>/maybe <b>{hrev}</b>/reject <b>{hrej}</b>/unreviewed <b>{hnone}</b>) · Rating(OK <b>{jok}</b>/caution <b>{jwarn}</b>/borderline <b>{jbad}</b>) · AI(high <b>{aih}</b>/likely <b>{ail}</b>/assisted <b>{aia}</b>) · Shown <b>{shown}</b>',
+    stat:'Total <b>{total}</b> · Auto(pass <b>{aok}</b>/review <b>{arev}</b>/reject <b>{arej}</b>) · Human(pass <b>{hok}</b>/maybe <b>{hrev}</b>/reject <b>{hrej}</b>/unreviewed <b>{hnone}</b>) · Rating(OK <b>{jok}</b>/caution <b>{jwarn}</b>/borderline <b>{jbad}</b>/manual <b>{hr}</b>) · AI(high <b>{aih}</b>/likely <b>{ail}</b>/assisted <b>{aia}</b>) · Shown <b>{shown}</b>',
     hint_imported:'Imported {name}, {n} rows', hint_marked:'Marked 1 row as {val}', hint_batch:'Bulk marked {n} rows as {val}', hint_cleared:'Cleared {n} human marks', hint_undo:'Undid last bulk action ({n} rows)',
+    hint_rating:'Set manual rating for 1 row to {val}', hint_rating_reset:'Restored auto rating for 1 row',
+    hint_batch_rating:'Bulk set rating to {val} for {n} rows', hint_batch_rating_reset:'Restored auto rating for {n} rows',
     csv_no_file:'CSV is missing the file column', csv_read_fail:'Read failed',
     rating_none_badge:'No score', rating_none_msg:'No rating scores available', rating_ok_badge:'OK', rating_ok_msg:'{top} leads {second} by {margin}, consistent with tags',
     rating_low_badge:'Low confidence', rating_low_msg:'Top score {top} is below the consensus threshold {th}',
@@ -260,7 +293,7 @@ const I18N={
     rating_conflict_badge:'Conflicts with tags', rating_conflict_msg:'Predicted {top} but explicit tags found: {tags}',
     rating_noe_badge:'Missing e tags', rating_noe_msg:'Predicted e but no explicit organ/act tags found; possible false upgrade',
     rating_near_badge:'Near boundary', rating_near_msg:'{top} leads {second} by {margin}; worth a quick glance',
-    modal_confidence:'Confidence details', modal_rating_sanity:'Rating sanity', modal_lead:'Lead margin', modal_consensus:'Consensus threshold',
+    modal_confidence:'Confidence details', modal_rating_sanity:'Rating sanity', modal_rating_override:'Manual rating override', modal_lead:'Lead margin', modal_consensus:'Consensus threshold',
     modal_e_tags:'Explicit tags (e)', modal_q_tags:'Reference tags (q)', modal_none:'none', modal_ai_signal:'AI-generation signal (weak reference)',
     modal_ai_note:'(>=0.80 high confidence / >=0.50 likely; not a detection verdict)', modal_pass:'Pass (A)', modal_maybe:'Maybe (S)', modal_reject:'Reject (D)', modal_prev:'← Previous', modal_next:'Next →',
     export_ok:'Exported to: {path}', export_fail:'Export failed: {err}',
@@ -282,6 +315,8 @@ function applyI18n(){
 }
 const AUTO_KEY={auto_accept:'ast_auto_accept',review:'ast_review',reject:'ast_reject',pass:'hst_pass'};
 const HUMAN_KEY={pass:'hst_pass',review:'hst_review',reject:'hst_reject'};
+const RATING_KEY={'rating:s':'rst_s','rating:q':'rst_q','rating:e':'rst_e'};
+const RATING_BTN=[['rating:s','s'],['rating:q','q'],['rating:e','e']];
 const AI_KEY={high_ai:'aist_high_ai',likely_ai:'aist_likely_ai',ai_assisted:'aist_ai_assisted',none:'aist_none'};
 const E_TAGS=['pussy','penis','anus','vaginal','anal','fellatio','cum','ejaculation','completely_nude','penetration','sex','masturbation','handjob','vaginal_insertion','oral_sex','peeing'];
 const Q_TAGS=['micro_bikini','bikini','areola_slip','nipple_slip','shirt_lift','self_wedgie','wedgie','lingerie','babydoll','thong','panties','nipples','open_shirt','skirt_lift'];
@@ -335,9 +370,16 @@ function parseCSV(text){
 function loadText(text,name){
   const p=parseCSV(text);
   if(!p.cols.includes('file')){alert(t('csv_no_file'));return;}
-  cols=p.cols; rows=p.rows.map(r=>({...r, human_status: r.human_status||'', human_note: r.human_note||''}));
+  cols=p.cols;
+  rows=p.rows.map(r=>{
+    const x={...r, human_status:r.human_status||'', human_note:r.human_note||'', human_rating:r.human_rating||''};
+    x._auto_rating=x.rating||'';
+    if(x.human_rating) x.rating=x.human_rating;
+    return x;
+  });
   if(!cols.includes('human_status')) cols.push('human_status');
   if(!cols.includes('human_note')) cols.push('human_note');
+  if(!cols.includes('human_rating')) cols.push('human_rating');
   undoStack=[]; $('bundo').disabled=true;
   $('hint').textContent=t('hint_imported',{name,n:rows.length});
   render();
@@ -356,7 +398,7 @@ function filtered(){
     if(jst && ratingInfo(r).cls!==jst) return false;
     if(aist && aiInfo(r).sig!==aist) return false;
     if(q){
-      const hay=(r.file+' '+r.top_character+' '+r.general_tags+' '+r.copyright_tags+' '+r.reasons+' '+r.human_note+' '+(r.status||'')+' '+(r.human_status||'')).toLowerCase();
+      const hay=(r.file+' '+r.top_character+' '+r.general_tags+' '+r.copyright_tags+' '+r.reasons+' '+r.human_note+' '+(r.status||'')+' '+(r.human_status||'')+' '+(r.rating||'')).toLowerCase();
       if(!hay.includes(q)) return false;
     }
     return true;
@@ -374,7 +416,7 @@ function render(){
     const jc=ratingInfo(r).cls; j[jc]=(j[jc]||0)+1;
     const ac=aiInfo(r).sig; ai[ac]=(ai[ac]||0)+1;
   });
-  $('stat').innerHTML=t('stat',{total:rows.length,aok:a.ok,arev:a.review,arej:a.reject,hok:h.ok,hrev:h.review,hrej:h.reject,hnone:h.none,jok:j.ok||0,jwarn:j.warn||0,jbad:j.bad||0,aih:ai.high_ai||0,ail:ai.likely_ai||0,aia:ai.ai_assisted||0,shown:shown.length});
+  $('stat').innerHTML=t('stat',{total:rows.length,aok:a.ok,arev:a.review,arej:a.reject,hok:h.ok,hrev:h.review,hrej:h.reject,hnone:h.none,jok:j.ok||0,jwarn:j.warn||0,jbad:j.bad||0,hr:rows.filter(r=>r.human_rating).length,aih:ai.high_ai||0,ail:ai.likely_ai||0,aia:ai.ai_assisted||0,shown:shown.length});
   $('fcount').textContent=shown.length;
   const g=$('grid');
   if(!shown.length){g.innerHTML='<div class="empty">'+esc(t('empty_filter'))+'</div>';return;}
@@ -388,7 +430,7 @@ function render(){
       <div class="meta">
         <div class="name" title="${esc(r.file)}">${esc(r.file.split(/[\\/]/).pop())}</div>
         <div class="line"><span class="k">${esc(t('card_char'))}</span><span class="v">${esc(r.top_character||'—')}</span><span class="score">${esc(r.char_score||'')}</span></div>
-        <div class="line"><span class="k">${esc(t('card_rating'))}</span><span class="v">${esc(r.rating||'—')}</span><span class="score">${esc(r.rating_score||'')}</span></div>
+        <div class="line"><span class="k">${esc(t('card_rating'))}</span><span class="v">${esc(r.rating||'—')}</span><span class="score">${esc(r.rating_score||'')}</span>${r.human_rating?`<span class="judge warn">${esc(t('card_manual_rating'))}</span>`:''}</div>
         <div class="rline">s <b>${ri.s.toFixed(2)}</b> · q <b>${ri.q.toFixed(2)}</b> · e <b>${ri.e.toFixed(2)}</b></div>
         <div class="judge ${ri.cls}" title="${esc(ri.msg)}">${esc(ri.badge)} · ${esc(ri.msg)}</div>
         <div class="rline" title="${esc(t('ai_meta_title'))}">${esc(t('card_ai'))} <b>${ai.g.toFixed(2)}</b> · ${esc(t('card_assist'))} <b>${ai.a.toFixed(2)}</b> · ${esc(t('card_photo'))} <b>${ai.p.toFixed(2)}</b>${ai.sig!=='none'?` <span class="judge ${ai.cls}">${esc(t(AI_KEY[ai.sig]))}</span>`:''}</div>
@@ -400,25 +442,45 @@ function render(){
         <button class="${r.human_status==='pass'?'sel ok':''}" onclick="mark(${i},'pass')" title="${esc(t('shortcut_a'))}">${esc(t('card_pass'))}</button>
         <button class="${r.human_status==='review'?'sel review':''}" onclick="mark(${i},'review')" title="${esc(t('shortcut_s'))}">${esc(t('card_maybe'))}</button>
         <button class="${r.human_status==='reject'?'sel reject':''}" onclick="mark(${i},'reject')" title="${esc(t('shortcut_d'))}">${esc(t('card_reject'))}</button>
+      </div>
+      <div class="racts" title="${esc(t('manual_rating_title'))}">
+        <span class="k">${esc(t('card_manual_rating'))}</span>
+        ${RATING_BTN.map(([v,lab])=>`<button class="${r.rating===v?'sel '+lab:''}" onclick="markRating(${i},'${v}')">${lab}</button>`).join('')}
+        <button class="${!r.human_rating?'sel':''}" onclick="markRating(${i},'')" title="${esc(t('rating_reset_title'))}">${esc(t('rating_auto'))}</button>
       </div></div>`;
   }).join('');
 }
 function pushUndo(list){
   if(!list.length)return;
-  undoStack.push(list.map(r=>({r,prev:r.human_status})));
+  undoStack.push(list.map(r=>({r,prev:r.human_status,prevRating:r.human_rating,prevEff:r.rating})));
   if(undoStack.length>20)undoStack.shift();
   $('bundo').disabled=false;
 }
 function applyMark(r,val){if(r.human_status!==val)r.human_status=val;}
+function applyRating(r,val){
+  if(val){r.human_rating=val;r.rating=val;}
+  else{r.human_rating='';r.rating=r._auto_rating||'';}
+}
 function mark(i,val){
   const r=shown[i];
   pushUndo([r]); applyMark(r,val);
   $('hint').textContent=t('hint_marked',{val:t(HUMAN_KEY[val]||val)});
   render();
 }
+function markRating(i,val){
+  const r=shown[i];
+  pushUndo([r]); applyRating(r,val);
+  $('hint').textContent=val?t('hint_rating',{val:t(RATING_KEY[val]||val)}):t('hint_rating_reset');
+  render();
+}
 function batchMark(val){
   pushUndo(shown); shown.forEach(r=>applyMark(r,val));
   $('hint').textContent=t('hint_batch',{val:t(HUMAN_KEY[val]||val),n:shown.length});
+  render();
+}
+function batchRating(val){
+  pushUndo(shown); shown.forEach(r=>applyRating(r,val));
+  $('hint').textContent=val?t('hint_batch_rating',{val:t(RATING_KEY[val]||val),n:shown.length}):t('hint_batch_rating_reset',{n:shown.length});
   render();
 }
 function batchClear(){
@@ -430,7 +492,7 @@ function batchClear(){
 function undo(){
   const last=undoStack.pop();
   if(!last)return;
-  last.forEach(x=>x.r.human_status=x.prev);
+  last.forEach(x=>{x.r.human_status=x.prev;x.r.human_rating=x.prevRating;x.r.rating=x.prevEff;});
   $('bundo').disabled=undoStack.length===0;
   $('hint').textContent=t('hint_undo',{n:last.length});
   render();
@@ -465,7 +527,12 @@ function renderModal(){
   html+=`<h2 style="margin-top:14px">${esc(t('modal_ai_signal'))}</h2>
     <div class="rline">ai-generated <b>${ai.g.toFixed(3)}</b> · ai-assisted <b>${ai.a.toFixed(3)}</b><br>official_art <b>${ai.o.toFixed(3)}</b> · photo_(medium) <b>${ai.p.toFixed(3)}</b></div>
     <div class="judge ${ai.cls}" style="margin:6px 0">${esc(t(AI_KEY[ai.sig]))}${esc(t('modal_ai_note'))}</div>`;
-  html+=`<div id="macts">
+  html+=`<div id="mrating" title="${esc(t('manual_rating_title'))}">
+    <span class="k">${esc(t('modal_rating_override'))}</span>
+    ${RATING_BTN.map(([v,lab])=>`<button class="${r.rating===v?'sel '+lab:''}" onclick="modalRating('${v}')">${lab}</button>`).join('')}
+    <button class="${!r.human_rating?'sel':''}" onclick="modalRating('')" title="${esc(t('rating_reset_title'))}">${esc(t('rating_auto'))}</button>
+  </div>
+  <div id="macts">
     <button class="${r.human_status==='pass'?'sel ok':''}" onclick="modalMark('pass')">${esc(t('modal_pass'))}</button>
     <button class="${r.human_status==='review'?'sel review':''}" onclick="modalMark('review')">${esc(t('modal_maybe'))}</button>
     <button class="${r.human_status==='reject'?'sel reject':''}" onclick="modalMark('reject')">${esc(t('modal_reject'))}</button>
@@ -479,6 +546,11 @@ function renderModal(){
 function modalMark(val){
   const r=modalList[modalIdx]; if(!r)return;
   pushUndo([r]); applyMark(r,val); render();
+  modalStep(1);
+}
+function modalRating(val){
+  const r=modalList[modalIdx]; if(!r)return;
+  pushUndo([r]); applyRating(r,val); render();
   modalStep(1);
 }
 function modalStep(d){
@@ -610,6 +682,7 @@ $('ba').onclick=()=>batchMark('pass');
 $('br').onclick=()=>batchMark('reject');
 $('bclear').onclick=batchClear;
 $('bundo').onclick=undo;
+$('bsetrating').onclick=()=>batchRating($('brating').value);
 $('export').onclick=exportCSV;
 $('openfolder').onclick=()=>fetch('/api/open_folder');
 $('tagraw').onclick=tagRaw;
@@ -636,6 +709,7 @@ $('langsel').addEventListener('change',e=>{
   LANG=e.target.value;
   try{localStorage.setItem('tagger_lang',LANG);}catch(err){}
   applyI18n(); refreshCSVList(); if(lastCaps) applyCaps(lastCaps); render();
+  if($('modal').classList.contains('show'))renderModal();
 });
 applyI18n();
 fetch('/api/capabilities').then(r=>r.json()).then(applyCaps);

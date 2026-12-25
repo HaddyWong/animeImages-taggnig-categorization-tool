@@ -187,7 +187,8 @@ PixAI v1.0 官方默认阈值偏召回（如 character 0.27），用于数据筛
 | `top_character` / `char_score` | 最高置信具名角色及其分数 |
 | `runner_up_character` / `runner_up_score` | 第二名角色与分数（用于判歧义） |
 | `top_style` / `style_score` | 风格标签与分数 |
-| `rating` / `rating_score` | Danbooru 分级 `rating:s` / `rating:q` / `rating:e` 与最高类分数 |
+| `rating` / `rating_score` | 当前生效的 Danbooru 分级 `rating:s` / `rating:q` / `rating:e` 与模型最高类分数 |
+| `human_rating` | 复核导出时追加的人工修正分级；一旦设置，`rating` 同步采用该值，并用于筛选与归档 |
 | `general_tag_count` / `general_tags` | 过线通用标签数与列表（`\|` 分隔） |
 | `style_tags` / `copyright_tags` / `character_candidates` | 风格 / 作品 IP / 角色候选列表 |
 | `ai_generated_score` / `ai_assisted_score` / `official_art_score` / `photo_medium_score` | meta 头 AI 相关弱信号分数 |
@@ -215,16 +216,20 @@ PixAI v1.0 官方默认阈值偏召回（如 character 0.27），用于数据筛
 |---|---|
 | 自动判定 | 全部 / 自动：通过 / 自动：待复核 / 自动：剔除（筛 `status` 列） |
 | 人工复核 | 全部 / 人工：未复核 / 人工：通过 / 人工：待定 / 人工：剔除（筛 `human_status` 列） |
-| 分级 | 全部 / `rating:s` / `rating:q` / `rating:e` |
+| 分级 | 全部 / `rating:s`（安全） / `rating:q`（存疑） / `rating:e`（露骨），中英均本地化；按**生效分级**筛选（含人工修正） |
 | 分级判定 | 全部 / 合理 / 需留意 / 边界冲突 / 无分数 |
 | AI 信号 | 全部 / 高置信 AI / 疑似 AI / 疑似辅助 / 无信号 |
 | 关键词 | 匹配文件名、角色、标签、原因、备注 |
 
 典型复核队列：**自动：待复核 + 人工：未复核**。
 
+### 人工修改分级（i18n）
+
+每张卡片与大图弹窗底部均有「人工分级」行：`s / q / e` 三个按钮 +「恢复自动」。点击后写入 `human_rating` 并同步更新生效的 `rating`（卡片上会显示「人工分级」标记）；分级合理性一栏仍展示模型原始 s/q/e 分数供对照。顶部一键操作区还提供「批量设置人工分级」下拉 +「应用分级」按钮，仅作用于当前筛选。分级筛选选项、按钮、提示文案与统计栏计数在中英双语下均已本地化；分级修改与人工状态一样支持撤销。
+
 ### 卡片信息
 
-每张卡片显示缩略图、左上自动判定徽标、右上人工判定徽标（白框区分）、文件名、角色与分数、分级与 s/q/e 三档原始分数、分级合理性一句话判定、AI 生成/辅助/照片三项分数与徽标、IP、通用标签及未过线原因。缩略图由服务端生成并缓存在 `data\thumbs\`，不卡浏览器。
+每张卡片显示缩略图、左上自动判定徽标、右上人工判定徽标（白框区分）、文件名、角色与分数、生效分级与 s/q/e 三档原始分数、分级合理性一句话判定、AI 生成/辅助/照片三项分数与徽标、IP、通用标签、未过线原因及人工分级按钮。缩略图由服务端生成并缓存在 `data\thumbs\`，不卡浏览器。
 
 ### 分级合理性判定规则
 
@@ -261,7 +266,7 @@ q/e 分界线的本质是**是否直接可见性器官或露骨性行为**，而
 
 ### 导出
 
-点「导出复核 CSV」写回 `data\tagged\<原名>_reviewed.csv`，保留原 CSV 全部列并追加 `human_status`、`human_note`；点「打开导出目录」直接弹出文件夹。
+点「导出复核 CSV」写回 `data\tagged\<原名>_reviewed.csv`，保留原 CSV 全部列并追加 `human_status`、`human_note`、`human_rating`；点「打开导出目录」直接弹出文件夹。
 
 ---
 
@@ -285,7 +290,7 @@ data\archived\<时间>\<角色>\<分组>[\<AI 归属>]\<文件名>
 |---|---|
 | 时间 | 日期 `YYYY-MM-DD` 或批次 `YYYYMMDD_HHMM` |
 | 角色 | 取 `top_character`，清洗非法字符，空值归 `unknown` |
-| 分组 | `分组=人工判定`（通过/待定/剔除，默认）、`分组=分级 s/q/e`（s_safe/q_questionable/e_explicit）、`分组=自动判定`（自动通过/自动待复核/自动剔除） |
+| 分组 | `分组=人工判定`（通过/待定/剔除，默认）、`分组=分级 s/q/e`（s_safe/q_questionable/e_explicit，遵循人工修正分级）、`分组=自动判定`（自动通过/自动待复核/自动剔除） |
 | AI 归属（可选） | 勾选「区分 AI 生成」后追加第四层：`AI生成_高置信` / `AI生成_疑似` / `AI辅助` / `非AI_无信号` |
 
 - 默认**只归档已人工复核**的图；勾选「含未复核」后可按分级把 raw 全部归位。
