@@ -286,7 +286,7 @@ Choose **Current filter only** (default, exports exactly the rows shown) or **Al
 
 ## 6. Tagging `data\raw` and Archiving
 
-The third toolbar row turns tagging → review → archiving into a closed loop.
+The workbench turns tagging → review → archiving into a closed loop.
 
 ### Tagging raw
 
@@ -329,11 +329,13 @@ python\python.exe backfill_from_archive.py --csv "data\tagged\all_archived.csv"
 
 ### External data import and training-version management
 
-The right side of the fourth toolbar offers **Import external data** and **Batch manager**, so someone else's tagged dataset can be merged into your library with training provenance:
+The right side of the **Tagging & export** toolbar offers **Import external data** and **Batch manager**, so someone else's tagged dataset can be merged into your library with training provenance:
 
 - **Import external data**: enter an image folder path (optionally a tagging CSV). Images are **copied** into `data\library\<batch>\` (originals untouched) and recorded under the batch name. Two CSV formats are supported: this tool's 28-column format (lossless), or Danbooru-style `file, tags[, rating]` (tags split on comma/semicolon, rating mapped to s/q/e). Images not covered by the CSV are still imported bare for later tagging.
 - **Confirmation dialogs**: exports (review CSV / 3-library index / merged batch export) and archiving also ask for confirmation and show how many rows will be written.
-- **Compact mode**: the *Hide toolbars* button collapses the filter and bulk bars, keeping only the top bar; click again to restore.
+- **Compact mode**: only the filter bar is shown by default; **More tools** expands the bulk and archive bars (state remembered). *Hide toolbars* collapses every toolbar, keeping only the top bar; click again to restore.
+- **Light / dark theme**: the moon / sun button in the top bar switches between the default dark theme and a light theme; the choice is stored in `localStorage`.
+- **Visual hierarchy**: brand block with SVG navigation icons, frosted top bar, card-style toolbars, consistent radii / shadows / accent gradients, and clear breathing room between the toolbars and the image grid.
 - **Four pages**: Photo management (home: filters, bulk review, image grid, archive), Tagging & export (raw tagging/GPU, CSV & 3-library export, external import, batch manager), History (full-page export history table), Audit log (full-page table) — switched via a left navigation sidebar with fade-in transitions.
 - **Navigation sidebar**: toggle between detail and icon-only modes (the »/« button, remembered across sessions); when expanded its left edge drags to resize (150–380px, width remembered).
 - **Motion**: view fade/slide transitions, panel slide-in, button/card transitions with press feedback, card hover lift, dialog fade-in.
