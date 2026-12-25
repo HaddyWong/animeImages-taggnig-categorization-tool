@@ -332,6 +332,10 @@ python\python.exe backfill_from_archive.py --csv "data\tagged\all_archived.csv"
 The right side of the fourth toolbar offers **Import external data** and **Batch manager**, so someone else's tagged dataset can be merged into your library with training provenance:
 
 - **Import external data**: enter an image folder path (optionally a tagging CSV). Images are **copied** into `data\library\<batch>\` (originals untouched) and recorded under the batch name. Two CSV formats are supported: this tool's 28-column format (lossless), or Danbooru-style `file, tags[, rating]` (tags split on comma/semicolon, rating mapped to s/q/e). Images not covered by the CSV are still imported bare for later tagging.
+- **Confirmation dialogs**: exports (review CSV / 3-library index / merged batch export) and archiving also ask for confirmation and show how many rows will be written.
+- **Compact mode**: the *Hide toolbars* button collapses the filter, bulk and pipeline bars, keeping only the top bar; click again to restore.
+- **Detail dialog**: fixed at about 88% of the screen with the image fitted adaptively; the right-side action buttons (rating / pass / maybe / reject / navigation) stay in the same spot for every photo.
+- **Panel closing**: archive preview, import, batch manager, export history and audit log panels keep their Close button pinned at the panel's top-right corner, always visible; Esc closes them too.
 - **Confirmation dialogs**: every bulk action (pass all / reject all / apply rating / clear marks / mark batch trained) asks for confirmation and shows how many images it will touch; mistakes can be undone via *Undo last bulk*.
 - **Filter granularity**: rating filter gains a *No rating* option; new filters for general tag-count range (min / max) and updated-date range (from / to) also apply to *export current filter*.
 - **Audit log**: all key operations (state changes, bulk actions, undo, archive, undo archive, raw tagging, CSV import, dataset import, dataset mark/delete, exports, export-record deletion) are written to the SQLite `audit_log` table; the *Audit log* dialog shows the last 300 entries.

@@ -115,9 +115,10 @@ input[type=text]{min-width:170px;cursor:text}
 .racts button.sel.e{background:var(--bad);border-color:var(--bad);color:#fff}
 #modal{position:fixed;inset:0;background:#000c;display:none;z-index:30;align-items:center;justify-content:center;padding:20px}
 #modal.show{display:flex}
-#mcontent{background:var(--panel);border:1px solid var(--border);border-radius:12px;max-width:94vw;max-height:92vh;display:flex;overflow:hidden}
-#mimg{max-width:66vw;max-height:90vh;object-fit:contain;background:#0b0c0f}
-#minfo{width:360px;height:min(90vh,900px);display:flex;flex-direction:column;font-size:12px}
+#mcontent{background:var(--panel);border:1px solid var(--border);border-radius:12px;width:min(88vw,1600px);height:88vh;display:flex;overflow:hidden}
+#mimgbox{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;background:#0b0c0f;overflow:hidden}
+#mimg{max-width:100%;max-height:100%;object-fit:contain}
+#minfo{width:380px;flex:none;height:100%;display:flex;flex-direction:column;font-size:12px}
 #mscroll{flex:1;min-height:0;overflow:auto;padding:14px 14px 8px}
 #mscroll h2{font-size:14px;margin:0 0 10px}
 #mscroll table{width:100%;border-collapse:collapse}
@@ -144,6 +145,7 @@ input[type=text]{min-width:170px;cursor:text}
 #archpanel td b{color:var(--fg)}
 #tagstatus{font-size:11px;color:var(--accent);max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .empty{color:var(--muted);text-align:center;padding:60px 20px}
+body.tidy .collapsible{display:none!important}
 </style>
 </head>
 <body>
@@ -161,8 +163,10 @@ input[type=text]{min-width:170px;cursor:text}
     <button id="exphist" data-i18n="exphist">导出历史</button>
     <button id="auditbtn" data-i18n="auditbtn">审计日志</button>
     <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
+    <span class="bar-sep"></span>
+    <button id="tidy" data-i18n-title="tidy_title" data-i18n="tidy">隐藏工具栏</button>
   </div>
-  <div class="bar">
+  <div class="bar collapsible">
     <span class="bar-label" data-i18n="filter_label">筛选</span>
     <input type="text" id="q" data-i18n-ph="search">
     <select id="ast" data-i18n-title="ast_title">
@@ -222,7 +226,7 @@ input[type=text]{min-width:170px;cursor:text}
     </select>
     <span class="stat" id="stat"></span>
   </div>
-  <div class="bar">
+  <div class="bar collapsible">
     <span class="bar-label" data-i18n="bulk_label">批量</span>
     <span class="k"><span data-i18n="bulk_before">一键操作（仅作用于当前筛选</span> <b id="fcount">0</b> <span data-i18n="bulk_after">条）：</span></span>
     <button id="ba" data-i18n="ba">全部通过 (A)</button>
@@ -239,7 +243,7 @@ input[type=text]{min-width:170px;cursor:text}
     <button id="bsetrating" data-i18n="bsetrating">应用分级</button>
     <span class="k" id="hint"></span>
   </div>
-  <div class="bar">
+  <div class="bar collapsible">
     <span class="bar-label" data-i18n="flow_label">流程</span>
     <span class="k"><span data-i18n="raw_before">raw 待处理</span> <b id="rawcount">0</b> <span data-i18n="raw_after">张</span></span>
     <button id="tagraw" data-i18n="tagraw">打标 raw 并载入</button>
@@ -305,7 +309,7 @@ input[type=text]{min-width:170px;cursor:text}
 </header>
 <div id="archpanel"></div>
 <div id="grid"></div>
-<div id="modal"><button id="close" data-i18n="close">关闭 (Esc)</button><div id="mcontent"><img id="mimg"><div id="minfo"><div id="mscroll"></div><div id="mfoot"></div></div></div></div>
+<div id="modal"><button id="close" data-i18n="close">关闭 (Esc)</button><div id="mcontent"><div id="mimgbox"><img id="mimg"></div><div id="minfo"><div id="mscroll"></div><div id="mfoot"></div></div></div></div>
 <script>
 window.__INIT_LANG__="%%INIT_LANG%%";
 let rows=[], cols=[], shown=[], modalList=[], modalIdx=-1, undoStack=[], dbSummaryData={}, lastStateBatch='';
@@ -365,6 +369,10 @@ const I18N={
     exphist_del_confirm:'确认删除这条导出历史记录？（只删记录，不删磁盘上的 CSV 文件）',
     auditbtn:'审计日志', audit_h3:'操作审计日志（最近 300 条）', audit_empty:'暂无审计记录',
     col_time:'时间', col_file:'文件', col_scope:'范围', col_rows:'行数', col_acts:'操作', col_action:'操作', col_detail:'详情',
+    tidy:'隐藏工具栏', tidy_show:'显示工具栏', tidy_title:'折叠/展开筛选、批量与流程工具栏，只保留顶部常用按钮',
+    exp_confirm:'确认导出 CSV：范围「{scope}」，共 {n} 条记录（会写入导出历史）。继续？',
+    exp_confirm_idx:'确认导出三库索引（角色/风格/姿势 CSV，基于 {n} 条记录）。继续？',
+    exp_confirm_merged:'确认合并导出 {n} 个批次（{names}）为 CSV？',
     prevarch:'预览归档', doarch:'执行归档', undarch:'撤销上次归档', openarch:'打开归档目录', close:'关闭 (Esc)',
     auto_badge_title:'自动打标判定', human_badge_title:'人工复核判定', ai_meta_title:'Danbooru meta 头弱信号：ai-generated / ai-assisted / photo_(medium)',
     shortcut_a:'快捷键 A', shortcut_s:'快捷键 S', shortcut_d:'快捷键 D',
@@ -444,6 +452,10 @@ const I18N={
     exphist_del_confirm:'Delete this export history record? (only the record is removed; the CSV file stays on disk)',
     auditbtn:'Audit log', audit_h3:'Audit log (last 300)', audit_empty:'No audit entries yet',
     col_time:'Time', col_file:'File', col_scope:'Scope', col_rows:'Rows', col_acts:'Actions', col_action:'Action', col_detail:'Detail',
+    tidy:'Hide toolbars', tidy_show:'Show toolbars', tidy_title:'Collapse/expand the filter, bulk and pipeline toolbars, keeping only the top bar',
+    exp_confirm:'Confirm CSV export: scope "{scope}", {n} rows (a history record will be written). Continue?',
+    exp_confirm_idx:'Confirm exporting the 3-library index (character/style/pose CSVs, based on {n} rows). Continue?',
+    exp_confirm_merged:'Confirm merging {n} batches ({names}) into one CSV?',
     prevarch:'Preview archive', doarch:'Run archive', undarch:'Undo last archive', openarch:'Open archive folder', close:'Close (Esc)',
     auto_badge_title:'Auto tagging decision', human_badge_title:'Human review decision', ai_meta_title:'Weak Danbooru meta signal: ai-generated / ai-assisted / photo_(medium)',
     shortcut_a:'Shortcut A', shortcut_s:'Shortcut S', shortcut_d:'Shortcut D',
@@ -775,12 +787,15 @@ function modalStep(d){
 }
 function exportCSV(){
   const scope=$('expscope').value, name='reviewed_'+timePart()+'.csv';
+  const n=scope==='all'?rows.length:shown.length;
+  if(!confirm(t('exp_confirm',{n,scope:scope==='all'?t('exp_all'):t('exp_filtered')})))return;
   fetch('/api/export_csv',{method:'POST',headers:{'Content-Type':'application/json'},
     body:JSON.stringify({name,scope,filters:currentFilters()})}).then(r=>r.json())
     .then(d=>{if(d.error)throw new Error(d.error);alert(t('export_ok',{n:d.count,path:d.path}));refreshCSVList();})
     .catch(e=>alert(t('export_fail',{err:e})));
 }
 function exportIndex(){
+  if(!confirm(t('exp_confirm_idx',{n:rows.length})))return;
   fetch('/api/export_index',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json())
     .then(d=>{if(d.error)throw new Error(d.error);alert(t('index_exported',{c:d.counts.character,s:d.counts.style,p:d.counts.pose}));})
     .catch(e=>alert(t('export_fail',{err:e})));
@@ -917,6 +932,10 @@ $('bsetrating').onclick=()=>batchRating($('brating').value);
 $('export').onclick=exportCSV;
 $('exportindex').onclick=exportIndex;
 $('openfolder').onclick=()=>fetch('/api/open_folder');
+$('tidy').onclick=()=>{
+  document.body.classList.toggle('tidy');
+  $('tidy').textContent=document.body.classList.contains('tidy')?t('tidy_show'):t('tidy_hide');
+};
 
 /* ---- dataset batches: import / training marks / merged export ---- */
 let datasets=[];
@@ -933,9 +952,8 @@ async function loadDatasets(){
 function closePanel(){$('archpanel').classList.remove('show');}
 function panelFrame(inner){
   const p=$('archpanel');
-  p.innerHTML=inner+`<div style="margin-top:8px"><button onclick="closePanel()">${esc(t('close'))}</button></div>`;
+  p.innerHTML=`<div style="position:sticky;top:-9px;z-index:3;background:var(--card);border-bottom:1px solid var(--border);padding:5px 0 5px;text-align:right"><button onclick="closePanel()">${esc(t('close'))} (Esc)</button></div>`+inner;
   p.classList.add('show');
-  return p;
 }
 function defaultBatchName(){
   const d=new Date(),p=n=>String(n).padStart(2,'0');
@@ -1021,6 +1039,7 @@ async function delDataset(name){
 async function exportMerged(){
   const names=[...document.querySelectorAll('.dschk:checked')].map(x=>x.value);
   if(!names.length){alert(t('ds_export'));return;}
+  if(!confirm(t('exp_confirm_merged',{n:names.length,names:names.join(', ')})))return;
   const name='merged_'+timePart()+'.csv';
   try{
     const d=await fetch('/api/export_csv',{method:'POST',headers:{'Content-Type':'application/json'},
@@ -1104,7 +1123,10 @@ fetch('/api/archives').then(r=>r.json()).then(d=>{
 $('close').onclick=()=>$('modal').classList.remove('show');
 $('modal').addEventListener('click',e=>{if(e.target===$('modal'))$('modal').classList.remove('show');});
 document.addEventListener('keydown',e=>{
-  if(e.key==='Escape'){$('modal').classList.remove('show');return;}
+  if(e.key==='Escape'){
+    if($('archpanel').classList.contains('show')){closePanel();return;}
+    $('modal').classList.remove('show');return;
+  }
   if($('modal').classList.contains('show')){
     const k=e.key.toLowerCase();
     if(k==='a'||k==='1'){e.preventDefault();modalMark('pass');}
