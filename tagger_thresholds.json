@@ -1,0 +1,13 @@
+{
+  "_profile": "balanced",
+  "_note": "PixAI Tagger v1.0 per-category thresholds. Official defaults are recall-leaning (character 0.27); raised here for balanced data curation.",
+  "general": 0.35,
+  "character": 0.75,
+  "style": 0.30,
+  "copyright": 0.50,
+  "meta": 0.20,
+  "rating": 0.41,
+  "character_recall": 0.27,
+  "min_general_tags": 5,
+  "runner_up_margin": 0.10
+}

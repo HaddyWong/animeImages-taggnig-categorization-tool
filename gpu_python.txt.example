@@ -1,0 +1,7 @@
+# 可选：指定带 GPU 版 torch 的 Python 解释器路径（每行一个，优先级高于自动探测）
+# 适用：AMD ROCm 或 NVIDIA CUDA 环境，只要该 Python 里 torch.cuda.is_available() 为 True 即可
+# 例（AMD ROCm / StabilityMatrix ComfyUI）：
+# L:\ai\StabilityMatrix\Data\Packages\ComfyUI\venv\Scripts\python.exe
+# 例（NVIDIA CUDA / ComfyUI 便携版）：
+# D:\ComfyUI_windows_portable\python_embeded\python.exe
+# 留空则自动扫描本机常见 ComfyUI 环境；改完在复核台点「重检测 GPU」

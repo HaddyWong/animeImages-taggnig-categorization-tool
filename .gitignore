@@ -1,0 +1,18 @@
+# 便携 Python 运行时与依赖（目标机器由 安装依赖.bat 自行下载）
+python/
+*_embed.zip
+_get-pip.py
+
+# 模型权重与图片数据（体积大，不入库）
+models/
+data/
+
+# 本机专用配置（提交 gpu_python.txt.example 作为模板）
+gpu_python.txt
+
+# 缓存与临时文件
+__pycache__/
+*.py[cod]
+*.log
+_check.js
+*.bak*

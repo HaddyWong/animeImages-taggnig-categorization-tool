@@ -1,0 +1,1048 @@
+"""Local CSV + image review workbench for anime dataset curation.
+
+Zero third-party dependencies beyond Pillow (already in the tagger venv).
+Launch:
+    F:/comfyui-tagger/venv/Scripts/python.exe tools/review_gui.py --port 8765
+Then open http://127.0.0.1:8765 in a browser, import a CSV, and review.
+"""
+import argparse
+import csv
+import hashlib
+import io
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, unquote, urlparse
+
+from PIL import Image, ImageOps
+
+BASE_DIR = Path(__file__).resolve().parent
+DEFAULT_DATA_DIR = BASE_DIR / "data"
+DEFAULT_TAG_DIR = DEFAULT_DATA_DIR / "tagged"
+THUMB_DIR = DEFAULT_DATA_DIR / "thumbs"
+RAW_DIR = DEFAULT_DATA_DIR / "raw"
+ARCHIVE_DIR = DEFAULT_DATA_DIR / "archived"
+ARCHIVE_LOG = ARCHIVE_DIR / "_archive_log.jsonl"
+GPU_INFO = {"backend": "cpu", "python": "", "torch": "", "detail": "未检测到可用 GPU 环境"}
+TAG_STATE = {"running": False, "lines": [], "out": "", "error": ""}
+IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+SAFE_NAME = re.compile(r"^[A-Za-z0-9_\-\.]+$")
+LANG = "zh"
+
+HTML = r"""<!doctype html>
+<html lang="%%INIT_LANG%%">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>二次元数据集人工复核台</title>
+<style>
+:root{--bg:#111317;--panel:#191c22;--card:#20242c;--border:#2d323c;--fg:#e6e9ef;--muted:#9aa2b1;--ok:#2e9e6b;--warn:#d29a2c;--bad:#c95050;--accent:#4d8ce0}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
+header{position:sticky;top:0;z-index:10;background:var(--panel);border-bottom:1px solid var(--border);padding:10px 16px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+h1{font-size:15px;font-weight:600;margin:0 12px 0 0}
+button,select,input{background:var(--card);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:5px 9px;font:inherit;cursor:pointer}
+button:hover,select:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+input[type=text]{min-width:150px;cursor:text}
+.stat{color:var(--muted);margin-left:auto;font-size:12px}
+.stat b{color:var(--fg)}
+#drop{border:1px dashed var(--border);border-radius:8px;padding:8px 14px;color:var(--muted);cursor:pointer}
+#drop.over{border-color:var(--accent);color:var(--fg)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:12px;padding:14px 16px 40px}
+.card{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.card.s-ok{border-color:#2e6b4f}.card.s-reject{border-color:#7a3838}.card.s-review{border-color:#7d6028}
+.thumb{position:relative;height:250px;background:#0d0f12;display:flex;align-items:center;justify-content:center;cursor:zoom-in;overflow:hidden}
+.thumb img{max-width:100%;max-height:100%;object-fit:contain}
+.badge{position:absolute;top:6px;left:6px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;background:#2c3038;color:var(--fg)}
+.badge.ok{background:#1e5c40;color:#bdf0d6}.badge.review{background:#5c471e;color:#f6dfae}.badge.reject{background:#632828;color:#f4c2c2}
+.badge.human{left:auto;right:6px;box-shadow:0 0 0 1px rgba(255,255,255,.35)}
+.meta{padding:8px 10px;display:flex;flex-direction:column;gap:3px;flex:1}
+.name{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.line{display:flex;gap:6px;align-items:baseline;flex-wrap:wrap}
+.k{color:var(--muted);font-size:11px}
+.v{font-weight:600}
+.score{font-size:11px;color:var(--accent)}
+.reason{color:var(--warn);font-size:11px}
+.tags{color:var(--muted);font-size:11px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rline{font-size:11px;color:var(--muted)}
+.rline b{color:var(--fg);font-weight:600}
+.judge{font-size:11px;padding:2px 6px;border-radius:4px;align-self:flex-start;max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.judge.ok{background:#1e5c40;color:#bdf0d6}.judge.warn{background:#5c471e;color:#f6dfae}.judge.bad{background:#632828;color:#f4c2c2}.judge.none{background:#2c3038;color:var(--muted)}
+.rbar{display:flex;height:9px;border-radius:5px;overflow:hidden;margin:6px 0;background:#2c3038}
+.rbar i{display:block;height:100%}
+.acts{display:flex;gap:4px;padding:6px 8px 8px;border-top:1px solid var(--border)}
+.acts button{flex:1;padding:4px 2px;font-size:11px}
+.acts button.sel.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+.acts button.sel.reject{background:var(--bad);border-color:var(--bad);color:#fff}
+.acts button.sel.review{background:var(--warn);border-color:var(--warn);color:#fff}
+#modal{position:fixed;inset:0;background:#000c;display:none;z-index:30;align-items:center;justify-content:center;padding:24px}
+#modal.show{display:flex}
+#mcontent{background:var(--panel);border:1px solid var(--border);border-radius:12px;max-width:92vw;max-height:92vh;display:flex;overflow:hidden}
+#mimg{max-width:66vw;max-height:90vh;object-fit:contain;background:#0b0c0f}
+#minfo{width:340px;padding:14px;overflow:auto;font-size:12px}
+#minfo h2{font-size:14px;margin:0 0 10px}
+#minfo table{width:100%;border-collapse:collapse}
+#minfo td{padding:3px 4px;border-bottom:1px solid var(--border);vertical-align:top;word-break:break-all}
+#minfo td:first-child{color:var(--muted);width:110px}
+#macts{display:flex;gap:6px;margin-top:14px;border-top:1px solid var(--border);padding-top:12px}
+#macts button{flex:1;padding:7px 2px}
+#macts button.sel.ok{background:var(--ok);border-color:var(--ok);color:#fff}
+#macts button.sel.reject{background:var(--bad);border-color:var(--bad);color:#fff}
+#macts button.sel.review{background:var(--warn);border-color:var(--warn);color:#fff}
+#mnav{display:flex;gap:6px;margin-top:8px}
+#mnav button{flex:1;font-size:11px;padding:4px}
+#close{position:absolute;top:12px;right:12px}
+#archpanel{background:var(--card);border-bottom:1px solid var(--border);padding:8px 16px;display:none;max-height:240px;overflow:auto;font-size:12px}
+#archpanel.show{display:block}
+#archpanel h3{font-size:12px;margin:0 0 6px;color:var(--fg)}
+#archpanel td{padding:2px 12px 2px 0;color:var(--muted)}
+#archpanel td b{color:var(--fg)}
+#tagstatus{font-size:11px;color:var(--accent);max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.empty{color:var(--muted);text-align:center;padding:60px 20px}
+</style>
+</head>
+<body>
+<header>
+  <div class="row">
+    <h1 data-i18n="title">二次元数据集人工复核台</h1>
+    <select id="langsel" title="Language / 语言"><option value="zh">中文</option><option value="en">English</option></select>
+    <input type="file" id="file" accept=".csv">
+    <span id="drop" data-i18n="drop">或拖拽 CSV 到此处</span>
+    <select id="servercsvs"><option value="" data-i18n="load_csv">加载服务器 CSV…</option></select>
+    <input type="text" id="q" data-i18n-ph="search">
+    <select id="ast" data-i18n-title="ast_title">
+      <option value="" data-i18n="ast_all">全部自动判定</option>
+      <option value="auto_accept" data-i18n="ast_auto_accept">自动：通过</option>
+      <option value="review" data-i18n="ast_review">自动：待复核</option>
+      <option value="reject" data-i18n="ast_reject">自动：剔除</option>
+    </select>
+    <select id="hst" data-i18n-title="hst_title">
+      <option value="" data-i18n="hst_all">全部人工状态</option>
+      <option value="__none" data-i18n="hst_none">人工：未复核</option>
+      <option value="pass" data-i18n="hst_pass">人工：通过</option>
+      <option value="review" data-i18n="hst_review">人工：待定</option>
+      <option value="reject" data-i18n="hst_reject">人工：剔除</option>
+    </select>
+    <select id="rst"><option value="" data-i18n="rst_all">全部分级</option><option value="rating:s">rating:s</option><option value="rating:q">rating:q</option><option value="rating:e">rating:e</option></select>
+    <select id="jst" data-i18n-title="jst_title">
+      <option value="" data-i18n="jst_all">全部分级判定</option>
+      <option value="ok" data-i18n="jst_ok">分级合理</option>
+      <option value="warn" data-i18n="jst_warn">需留意</option>
+      <option value="bad" data-i18n="jst_bad">边界/冲突</option>
+      <option value="none" data-i18n="jst_none">无分数</option>
+    </select>
+    <select id="aist" data-i18n-title="aist_title">
+      <option value="" data-i18n="aist_all">全部 AI 信号</option>
+      <option value="high_ai" data-i18n="aist_high_ai">高置信 AI 生成</option>
+      <option value="likely_ai" data-i18n="aist_likely_ai">疑似 AI 生成</option>
+      <option value="ai_assisted" data-i18n="aist_ai_assisted">疑似 AI 辅助</option>
+      <option value="none" data-i18n="aist_none">无 AI 信号</option>
+    </select>
+    <button id="export" class="primary" data-i18n="export">导出复核 CSV</button>
+    <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
+    <span class="stat" id="stat"></span>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <span class="k"><span data-i18n="bulk_before">一键操作（仅作用于当前筛选</span> <b id="fcount">0</b> <span data-i18n="bulk_after">条）：</span></span>
+    <button id="ba" data-i18n="ba">全部通过 (A)</button>
+    <button id="br" data-i18n="br">全部剔除 (D)</button>
+    <button id="bclear" data-i18n="bclear">清除人工标记</button>
+    <button id="bundo" disabled data-i18n="bundo">撤销上次批量</button>
+    <span class="k" id="hint"></span>
+  </div>
+  <div class="row" style="margin-top:8px;border-top:1px solid var(--border);padding-top:8px">
+    <span class="k"><span data-i18n="raw_before">raw 待处理</span> <b id="rawcount">0</b> <span data-i18n="raw_after">张</span></span>
+    <button id="tagraw" data-i18n="tagraw">打标 raw 并载入</button>
+    <label class="k" id="gpulabel" style="display:none"><input type="checkbox" id="usegpu" checked> <span id="gpuname" data-i18n="gpu_accel">GPU 加速</span></label>
+    <span class="k" id="tagstatus"></span>
+    <button id="redetect" data-i18n-title="redetect_title" data-i18n="redetect">重检测 GPU</button>
+    <span style="margin-left:auto"></span>
+    <span class="k" data-i18n="archive_label">归档：</span>
+    <select id="ttime" data-i18n-title="ttime_title">
+      <option value="date" data-i18n="ttime_date">时间=日期</option>
+      <option value="batch" data-i18n="ttime_batch">时间=批次</option>
+    </select>
+    <span class="k" data-i18n="char_sep">/ 角色 /</span>
+    <select id="ggroup" data-i18n-title="ggroup_title">
+      <option value="human" data-i18n="ggroup_human">分组=人工判定</option>
+      <option value="rating" data-i18n="ggroup_rating">分组=分级 s/q/e</option>
+      <option value="auto" data-i18n="ggroup_auto">分组=自动判定</option>
+    </select>
+    <label class="k"><input type="checkbox" id="incun"> <span data-i18n="incun">含未复核</span></label>
+    <label class="k" data-i18n-title="splitai_title"><input type="checkbox" id="splitai"> <span data-i18n="splitai">区分 AI 生成</span></label>
+    <button id="prevarch" data-i18n="prevarch">预览归档</button>
+    <button id="doarch" class="primary" data-i18n="doarch">执行归档</button>
+    <button id="undarch" disabled data-i18n="undarch">撤销上次归档</button>
+    <button id="openarch" data-i18n="openarch">打开归档目录</button>
+  </div>
+</header>
+<div id="archpanel"></div>
+<div id="grid"></div>
+<div id="modal"><button id="close" data-i18n="close">关闭 (Esc)</button><div id="mcontent"><img id="mimg"><div id="minfo"></div></div></div>
+<script>
+window.__INIT_LANG__="%%INIT_LANG%%";
+let rows=[], cols=[], shown=[], modalList=[], modalIdx=-1, undoStack=[];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let LANG=window.__INIT_LANG__||'zh';
+try{const saved=localStorage.getItem('tagger_lang');if(saved==='zh'||saved==='en')LANG=saved;}catch(e){}
+const I18N={
+  zh:{
+    title:'二次元数据集人工复核台', drop:'或拖拽 CSV 到此处', load_csv:'加载服务器 CSV…', search:'搜索文件名 / 角色 / 标签',
+    ast_title:'按自动打标状态筛选', ast_all:'全部自动判定', ast_auto_accept:'自动：通过', ast_review:'自动：待复核', ast_reject:'自动：剔除',
+    hst_title:'按人工复核状态筛选', hst_all:'全部人工状态', hst_none:'人工：未复核', hst_pass:'人工：通过', hst_review:'人工：待定', hst_reject:'人工：剔除',
+    rst_all:'全部分级', jst_title:'按分级合理性筛选', jst_all:'全部分级判定', jst_ok:'分级合理', jst_warn:'需留意', jst_bad:'边界/冲突', jst_none:'无分数',
+    aist_title:'按 AI 生成信号筛选（Danbooru meta 头弱信号）', aist_all:'全部 AI 信号', aist_high_ai:'高置信 AI 生成', aist_likely_ai:'疑似 AI 生成', aist_ai_assisted:'疑似 AI 辅助', aist_none:'无 AI 信号',
+    export:'导出复核 CSV', openfolder:'打开导出目录', bulk_before:'一键操作（仅作用于当前筛选', bulk_after:'条）：',
+    ba:'全部通过 (A)', br:'全部剔除 (D)', bclear:'清除人工标记', bundo:'撤销上次批量',
+    raw_before:'raw 待处理', raw_after:'张', tagraw:'打标 raw 并载入', gpu_accel:'GPU 加速', redetect_title:'重新检测 AMD ROCm / NVIDIA CUDA；也可在 gpu_python.txt 指定 Python 路径', redetect:'重检测 GPU',
+    archive_label:'归档：', ttime_title:'第一层目录', ttime_date:'时间=日期', ttime_batch:'时间=批次', char_sep:'/ 角色 /',
+    ggroup_title:'第三层目录（分组）', ggroup_human:'分组=人工判定', ggroup_rating:'分组=分级 s/q/e', ggroup_auto:'分组=自动判定',
+    incun:'含未复核', splitai_title:'勾选后增加第四层目录：AI生成_高置信 / AI生成_疑似 / AI辅助 / 非AI_无信号', splitai:'区分 AI 生成',
+    prevarch:'预览归档', doarch:'执行归档', undarch:'撤销上次归档', openarch:'打开归档目录', close:'关闭 (Esc)',
+    auto_badge_title:'自动打标判定', human_badge_title:'人工复核判定', ai_meta_title:'Danbooru meta 头弱信号：ai-generated / ai-assisted / photo_(medium)',
+    shortcut_a:'快捷键 A', shortcut_s:'快捷键 S', shortcut_d:'快捷键 D',
+    card_pass:'通过', card_maybe:'待定', card_reject:'剔除', card_char:'角色', card_rating:'分级', card_ip:'IP',
+    card_ai:'AI 生成', card_assist:'辅助', card_photo:'照片', empty_filter:'没有符合条件的图片（可调整上方筛选条件）',
+    stat:'总 <b>{total}</b> · 自动(通过 <b>{aok}</b>/待复核 <b>{arev}</b>/剔除 <b>{arej}</b>) · 人工(通过 <b>{hok}</b>/待定 <b>{hrev}</b>/剔除 <b>{hrej}</b>/未复核 <b>{hnone}</b>) · 分级(合理 <b>{jok}</b>/留意 <b>{jwarn}</b>/边界冲突 <b>{jbad}</b>) · AI(高 <b>{aih}</b>/疑 <b>{ail}</b>/辅助 <b>{aia}</b>) · 显示 <b>{shown}</b>',
+    hint_imported:'已导入 {name}，共 {n} 条', hint_marked:'已标记 1 条为{val}', hint_batch:'已一键{val} {n} 条', hint_cleared:'已清除 {n} 条人工标记', hint_undo:'已撤销上次批量操作（{n} 条）',
+    csv_no_file:'CSV 缺少 file 列', csv_read_fail:'读取失败',
+    rating_none_badge:'无分数', rating_none_msg:'未取得分级分数', rating_ok_badge:'合理', rating_ok_msg:'{top} 领先 {second} {margin}，与标签一致',
+    rating_low_badge:'低置信', rating_low_msg:'最高分 {top} 低于共识阈值 {th}',
+    rating_boundary_badge:'边界存疑', rating_boundary_msg:'{top}/{second} 仅差 {margin}，需看原图',
+    rating_conflict_badge:'与标签冲突', rating_conflict_msg:'判 {top} 但有露骨标签：{tags}',
+    rating_noe_badge:'缺少 e 标签', rating_noe_msg:'判 e 但未见确定性器官/性行为标签，可能误升档',
+    rating_near_badge:'接近边界', rating_near_msg:'{top} 领先 {second} {margin}，建议扫一眼',
+    modal_confidence:'置信度明细', modal_rating_sanity:'分级合理性', modal_lead:'领先差值', modal_consensus:'共识阈值',
+    modal_e_tags:'露骨标签(e)', modal_q_tags:'参考标签(q)', modal_none:'无', modal_ai_signal:'AI 生成信号（弱参考）',
+    modal_ai_note:'（≥0.80 高置信 / ≥0.50 疑似，非鉴伪结论）', modal_pass:'通过 (A)', modal_maybe:'待定 (S)', modal_reject:'剔除 (D)', modal_prev:'← 上一张', modal_next:'下一张 →',
+    export_ok:'已导出到：{path}', export_fail:'导出失败：{err}',
+    arch_preview_h3:'归档预览（{path}）：将移动 <b>{n}</b> 张{skip}', arch_preview_path:'时间 → 角色 → 分组', arch_preview_ai:' → AI 归属',
+    arch_preview_skip:'，另有 {n} 张未复核不移动', arch_preview_noun:' 张', arch_preview_empty:'没有可归档的图片',
+    arch_no_items:'没有可归档的图片', arch_confirm:'将移动 {n} 张照片到归档目录，继续？', arch_fail:'归档失败：{err}',
+    arch_done:'已归档 {n} 张{fail}', arch_fail_n:'，失败 {n} 张', arch_undo_done:'已撤销归档 {n} 张{fail}', arch_undo_fail:'撤销失败：{err}',
+    tag_starting:'正在启动打标…', tag_failed:'打标失败：{err}', tag_done:'打标完成：{name}', tag_start_fail:'启动打标失败：{err}',
+    detect_gpu:'正在检测 GPU…', detect_done:'GPU 检测完成', detect_fail:'检测失败：{err}', gpu_accel_rocm:'ROCm GPU 加速', gpu_accel_cuda:'CUDA GPU 加速'
+  },
+  en:{
+    title:'Anime Dataset Review Workbench', drop:'or drag a CSV here', load_csv:'Load server CSV…', search:'Search file / character / tags',
+    ast_title:'Filter by auto tagging status', ast_all:'All auto decisions', ast_auto_accept:'Auto: pass', ast_review:'Auto: review', ast_reject:'Auto: reject',
+    hst_title:'Filter by human review status', hst_all:'All human statuses', hst_none:'Human: unreviewed', hst_pass:'Human: pass', hst_review:'Human: maybe', hst_reject:'Human: reject',
+    rst_all:'All ratings', jst_title:'Filter by rating sanity', jst_all:'All rating verdicts', jst_ok:'OK', jst_warn:'Caution', jst_bad:'Borderline / conflict', jst_none:'No score',
+    aist_title:'Filter by AI-generation signal (weak Danbooru meta head)', aist_all:'All AI signals', aist_high_ai:'High-confidence AI', aist_likely_ai:'Likely AI', aist_ai_assisted:'Likely AI-assisted', aist_none:'No AI signal',
+    export:'Export reviewed CSV', openfolder:'Open export folder', bulk_before:'Bulk actions (current filter only:', bulk_after:'items):',
+    ba:'Pass all (A)', br:'Reject all (D)', bclear:'Clear human marks', bundo:'Undo last bulk',
+    raw_before:'raw pending', raw_after:'images', tagraw:'Tag raw & load', gpu_accel:'GPU acceleration', redetect_title:'Redetect AMD ROCm / NVIDIA CUDA; you can also set Python path in gpu_python.txt', redetect:'Redetect GPU',
+    archive_label:'Archive:', ttime_title:'First-level directory', ttime_date:'Time=date', ttime_batch:'Time=batch', char_sep:'/ Character /',
+    ggroup_title:'Third-level directory (group)', ggroup_human:'Group=human decision', ggroup_rating:'Group=rating s/q/e', ggroup_auto:'Group=auto decision',
+    incun:'Include unreviewed', splitai_title:'Adds a 4th directory level: AI_high / AI_likely / AI_assisted / Non_AI', splitai:'Split by AI generation',
+    prevarch:'Preview archive', doarch:'Run archive', undarch:'Undo last archive', openarch:'Open archive folder', close:'Close (Esc)',
+    auto_badge_title:'Auto tagging decision', human_badge_title:'Human review decision', ai_meta_title:'Weak Danbooru meta signal: ai-generated / ai-assisted / photo_(medium)',
+    shortcut_a:'Shortcut A', shortcut_s:'Shortcut S', shortcut_d:'Shortcut D',
+    card_pass:'Pass', card_maybe:'Maybe', card_reject:'Reject', card_char:'Character', card_rating:'Rating', card_ip:'IP',
+    card_ai:'AI gen', card_assist:'Assist', card_photo:'Photo', empty_filter:'No matching images (adjust the filters above)',
+    stat:'Total <b>{total}</b> · Auto(pass <b>{aok}</b>/review <b>{arev}</b>/reject <b>{arej}</b>) · Human(pass <b>{hok}</b>/maybe <b>{hrev}</b>/reject <b>{hrej}</b>/unreviewed <b>{hnone}</b>) · Rating(OK <b>{jok}</b>/caution <b>{jwarn}</b>/borderline <b>{jbad}</b>) · AI(high <b>{aih}</b>/likely <b>{ail}</b>/assisted <b>{aia}</b>) · Shown <b>{shown}</b>',
+    hint_imported:'Imported {name}, {n} rows', hint_marked:'Marked 1 row as {val}', hint_batch:'Bulk marked {n} rows as {val}', hint_cleared:'Cleared {n} human marks', hint_undo:'Undid last bulk action ({n} rows)',
+    csv_no_file:'CSV is missing the file column', csv_read_fail:'Read failed',
+    rating_none_badge:'No score', rating_none_msg:'No rating scores available', rating_ok_badge:'OK', rating_ok_msg:'{top} leads {second} by {margin}, consistent with tags',
+    rating_low_badge:'Low confidence', rating_low_msg:'Top score {top} is below the consensus threshold {th}',
+    rating_boundary_badge:'Borderline', rating_boundary_msg:'{top}/{second} differ by only {margin}; inspect the original',
+    rating_conflict_badge:'Conflicts with tags', rating_conflict_msg:'Predicted {top} but explicit tags found: {tags}',
+    rating_noe_badge:'Missing e tags', rating_noe_msg:'Predicted e but no explicit organ/act tags found; possible false upgrade',
+    rating_near_badge:'Near boundary', rating_near_msg:'{top} leads {second} by {margin}; worth a quick glance',
+    modal_confidence:'Confidence details', modal_rating_sanity:'Rating sanity', modal_lead:'Lead margin', modal_consensus:'Consensus threshold',
+    modal_e_tags:'Explicit tags (e)', modal_q_tags:'Reference tags (q)', modal_none:'none', modal_ai_signal:'AI-generation signal (weak reference)',
+    modal_ai_note:'(>=0.80 high confidence / >=0.50 likely; not a detection verdict)', modal_pass:'Pass (A)', modal_maybe:'Maybe (S)', modal_reject:'Reject (D)', modal_prev:'← Previous', modal_next:'Next →',
+    export_ok:'Exported to: {path}', export_fail:'Export failed: {err}',
+    arch_preview_h3:'Archive preview ({path}): moving <b>{n}</b> images{skip}', arch_preview_path:'Time / Character / Group', arch_preview_ai:' / AI bucket',
+    arch_preview_skip:', {n} unreviewed skipped', arch_preview_noun:' images', arch_preview_empty:'No images to archive',
+    arch_no_items:'No images to archive', arch_confirm:'Move {n} images to the archive folder?', arch_fail:'Archive failed: {err}',
+    arch_done:'Archived {n} images{fail}', arch_fail_n:', {n} failed', arch_undo_done:'Undid archive for {n} images{fail}', arch_undo_fail:'Undo failed: {err}',
+    tag_starting:'Starting tagging…', tag_failed:'Tagging failed: {err}', tag_done:'Tagging done: {name}', tag_start_fail:'Failed to start tagging: {err}',
+    detect_gpu:'Detecting GPU…', detect_done:'GPU detection done', detect_fail:'Detection failed: {err}', gpu_accel_rocm:'ROCm GPU acceleration', gpu_accel_cuda:'CUDA GPU acceleration'
+  }
+};
+function t(k,v){let s=(I18N[LANG]&&I18N[LANG][k])||I18N.zh[k]||k;if(v)Object.keys(v).forEach(x=>s=s.replace('{'+x+'}',v[x]));return s;}
+function applyI18n(){
+  document.documentElement.lang=LANG==='zh'?'zh-CN':'en';
+  document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));
+  document.querySelectorAll('[data-i18n-title]').forEach(el=>el.title=t(el.dataset.i18nTitle));
+  document.querySelectorAll('[data-i18n-ph]').forEach(el=>el.placeholder=t(el.dataset.i18nPh));
+  $('langsel').value=LANG;
+}
+const AUTO_KEY={auto_accept:'ast_auto_accept',review:'ast_review',reject:'ast_reject',pass:'hst_pass'};
+const HUMAN_KEY={pass:'hst_pass',review:'hst_review',reject:'hst_reject'};
+const AI_KEY={high_ai:'aist_high_ai',likely_ai:'aist_likely_ai',ai_assisted:'aist_ai_assisted',none:'aist_none'};
+const E_TAGS=['pussy','penis','anus','vaginal','anal','fellatio','cum','ejaculation','completely_nude','penetration','sex','masturbation','handjob','vaginal_insertion','oral_sex','peeing'];
+const Q_TAGS=['micro_bikini','bikini','areola_slip','nipple_slip','shirt_lift','self_wedgie','wedgie','lingerie','babydoll','thong','panties','nipples','open_shirt','skirt_lift'];
+const RATING_CONSENSUS=0.41, RATING_MARGIN_HARD=0.10, RATING_MARGIN_SOFT=0.30;
+function aiInfo(r){
+  let g=+r.ai_generated_score||0, a=+r.ai_assisted_score||0, o=+r.official_art_score||0, p=+r.photo_medium_score||0;
+  if(!r.ai_generated_score && !r.ai_assisted_score){
+    try{const m=(JSON.parse(r.raw_scores||'{}').meta)||{};
+      g=+m['ai-generated']||0; a=+m['ai-assisted']||0; o=+m['official_art']||0; p=+m['photo_(medium)']||0;}catch(e){}
+  }
+  const sig=r.ai_signal || (g>=0.8?'high_ai':g>=0.5?'likely_ai':(a>=0.5||(a>=0.25&&g>=0.20))?'ai_assisted':'none');
+  return {g,a,o,p,sig,cls:sig==='high_ai'?'bad':sig==='likely_ai'||sig==='ai_assisted'?'warn':'ok'};
+}
+function autoCls(s){return s==='auto_accept'||s==='pass'?'ok':s==='reject'?'reject':'review';}
+function humanCls(s){return s==='pass'?'ok':s==='reject'?'reject':'review';}
+function ratingInfo(r){
+  let d={}; try{d=(JSON.parse(r.raw_scores||'{}').rating)||{};}catch(e){}
+  const s=+d['rating:s']||0, q=+d['rating:q']||0, e=+d['rating:e']||0;
+  const arr=[['s',s],['q',q],['e',e]].sort((a,b)=>b[1]-a[1]);
+  const tags=(r.general_tags||'').split('|').filter(Boolean);
+  const eh=tags.filter(t=>E_TAGS.includes(t)), qh=tags.filter(t=>Q_TAGS.includes(t));
+  const top=arr[0], second=arr[1], margin=top[1]-second[1];
+  const tagSide=eh.length?'e':qh.length?'q':'s', modelSide=top[0];
+  const V={top:top[1].toFixed(2),second:second[0],margin:margin.toFixed(2),th:RATING_CONSENSUS,tags:eh.slice(0,3).join(', ')};
+  if(!(s||q||e)) return {cls:'none',badge:t('rating_none_badge'),msg:t('rating_none_msg'),s,q,e,arr,eh,qh,margin:0,tagSide,modelSide};
+  let cls='ok', badge=t('rating_ok_badge'), msg='';
+  if(top[1]<RATING_CONSENSUS){cls='warn';badge=t('rating_low_badge');msg=t('rating_low_msg',V);}
+  else if(margin<RATING_MARGIN_HARD){cls='bad';badge=t('rating_boundary_badge');msg=t('rating_boundary_msg',V);}
+  else if(tagSide==='e' && modelSide!=='e'){cls='bad';badge=t('rating_conflict_badge');msg=t('rating_conflict_msg',{...V,top:modelSide});}
+  else if(modelSide==='e' && !eh.length){cls='warn';badge=t('rating_noe_badge');msg=t('rating_noe_msg');}
+  else if(margin<RATING_MARGIN_SOFT){cls='warn';badge=t('rating_near_badge');msg=t('rating_near_msg',{...V,top:modelSide});}
+  else msg=t('rating_ok_msg',{...V,top:modelSide});
+  return {cls,badge,msg,s,q,e,arr,eh,qh,margin,tagSide,modelSide};
+}
+function parseCSV(text){
+  text=text.replace(/^\uFEFF/,'');
+  const out=[]; let row=[], cur='', q=false;
+  for(let i=0;i<text.length;i++){
+    const c=text[i];
+    if(q){ if(c==='"'){ if(text[i+1]==='"'){cur+='"';i++;} else q=false; } else cur+=c; }
+    else if(c==='"') q=true;
+    else if(c===','){row.push(cur);cur='';}
+    else if(c==='\r'){ }
+    else if(c==='\n'){row.push(cur);out.push(row);row=[];cur='';}
+    else cur+=c;
+  }
+  if(cur||row.length){row.push(cur);out.push(row);}
+  const head=out.shift();
+  return {cols:head, rows:out.filter(r=>r.length===head.length).map(r=>Object.fromEntries(head.map((h,i)=>[h,r[i]])))};
+}
+function loadText(text,name){
+  const p=parseCSV(text);
+  if(!p.cols.includes('file')){alert(t('csv_no_file'));return;}
+  cols=p.cols; rows=p.rows.map(r=>({...r, human_status: r.human_status||'', human_note: r.human_note||''}));
+  if(!cols.includes('human_status')) cols.push('human_status');
+  if(!cols.includes('human_note')) cols.push('human_note');
+  undoStack=[]; $('bundo').disabled=true;
+  $('hint').textContent=t('hint_imported',{name,n:rows.length});
+  render();
+}
+async function loadServer(name){
+  const r=await fetch('/api/csv?name='+encodeURIComponent(name));
+  if(!r.ok){alert(t('csv_read_fail'));return;}
+  loadText(await r.text(), name);
+}
+function filtered(){
+  const q=$('q').value.trim().toLowerCase(), ast=$('ast').value, hst=$('hst').value, rst=$('rst').value, jst=$('jst').value, aist=$('aist').value;
+  return rows.filter(r=>{
+    if(ast && (r.status||'')!==ast) return false;
+    if(hst==='__none' ? !!r.human_status : (hst && r.human_status!==hst)) return false;
+    if(rst && r.rating!==rst) return false;
+    if(jst && ratingInfo(r).cls!==jst) return false;
+    if(aist && aiInfo(r).sig!==aist) return false;
+    if(q){
+      const hay=(r.file+' '+r.top_character+' '+r.general_tags+' '+r.copyright_tags+' '+r.reasons+' '+r.human_note+' '+(r.status||'')+' '+(r.human_status||'')).toLowerCase();
+      if(!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+function statusOf(r){return r.human_status || r.status || '';}
+function render(){
+  shown=filtered();
+  const a={ok:0,review:0,reject:0}, h={ok:0,review:0,reject:0,none:0}, j={}, ai={};
+  rows.forEach(r=>{
+    const s=r.status||'';
+    if(s==='auto_accept'||s==='pass')a.ok++; else if(s==='reject')a.reject++; else a.review++;
+    const hs=r.human_status||'';
+    if(hs==='pass')h.ok++; else if(hs==='reject')h.reject++; else if(hs==='review')h.review++; else h.none++;
+    const jc=ratingInfo(r).cls; j[jc]=(j[jc]||0)+1;
+    const ac=aiInfo(r).sig; ai[ac]=(ai[ac]||0)+1;
+  });
+  $('stat').innerHTML=t('stat',{total:rows.length,aok:a.ok,arev:a.review,arej:a.reject,hok:h.ok,hrev:h.review,hrej:h.reject,hnone:h.none,jok:j.ok||0,jwarn:j.warn||0,jbad:j.bad||0,aih:ai.high_ai||0,ail:ai.likely_ai||0,aia:ai.ai_assisted||0,shown:shown.length});
+  $('fcount').textContent=shown.length;
+  const g=$('grid');
+  if(!shown.length){g.innerHTML='<div class="empty">'+esc(t('empty_filter'))+'</div>';return;}
+  g.innerHTML=shown.map((r,i)=>{
+    const st=statusOf(r), cls=st==='auto_accept'||st==='pass'?'ok':st==='reject'?'reject':'review';
+    const ac=r.status?`<span class="badge ${autoCls(r.status)}" title="${esc(t('auto_badge_title'))}">${esc(t(AUTO_KEY[r.status]||r.status))}</span>`:'';
+    const hc=r.human_status?`<span class="badge human ${humanCls(r.human_status)}" title="${esc(t('human_badge_title'))}">${LANG==='zh'?'人工:':''}${esc(t(HUMAN_KEY[r.human_status]||r.human_status))}</span>`:'';
+    const ri=ratingInfo(r), ai=aiInfo(r), src='/img?path='+encodeURIComponent(r.file)+'&thumb=1';
+    return `<div class="card s-${cls}" data-i="${i}">
+      <div class="thumb" onclick="openModal(${i})"><img loading="lazy" src="${src}" onerror="this.style.display='none'">${ac}${hc}</div>
+      <div class="meta">
+        <div class="name" title="${esc(r.file)}">${esc(r.file.split(/[\\/]/).pop())}</div>
+        <div class="line"><span class="k">${esc(t('card_char'))}</span><span class="v">${esc(r.top_character||'—')}</span><span class="score">${esc(r.char_score||'')}</span></div>
+        <div class="line"><span class="k">${esc(t('card_rating'))}</span><span class="v">${esc(r.rating||'—')}</span><span class="score">${esc(r.rating_score||'')}</span></div>
+        <div class="rline">s <b>${ri.s.toFixed(2)}</b> · q <b>${ri.q.toFixed(2)}</b> · e <b>${ri.e.toFixed(2)}</b></div>
+        <div class="judge ${ri.cls}" title="${esc(ri.msg)}">${esc(ri.badge)} · ${esc(ri.msg)}</div>
+        <div class="rline" title="${esc(t('ai_meta_title'))}">${esc(t('card_ai'))} <b>${ai.g.toFixed(2)}</b> · ${esc(t('card_assist'))} <b>${ai.a.toFixed(2)}</b> · ${esc(t('card_photo'))} <b>${ai.p.toFixed(2)}</b>${ai.sig!=='none'?` <span class="judge ${ai.cls}">${esc(t(AI_KEY[ai.sig]))}</span>`:''}</div>
+        <div class="line"><span class="k">${esc(t('card_ip'))}</span><span class="v">${esc((r.copyright_tags||'—').split('|')[0])}</span></div>
+        <div class="tags" title="${esc(r.general_tags)}">${esc(r.general_tags||'')}</div>
+        ${r.reasons?`<div class="reason">${esc(r.reasons)}</div>`:''}
+      </div>
+      <div class="acts">
+        <button class="${r.human_status==='pass'?'sel ok':''}" onclick="mark(${i},'pass')" title="${esc(t('shortcut_a'))}">${esc(t('card_pass'))}</button>
+        <button class="${r.human_status==='review'?'sel review':''}" onclick="mark(${i},'review')" title="${esc(t('shortcut_s'))}">${esc(t('card_maybe'))}</button>
+        <button class="${r.human_status==='reject'?'sel reject':''}" onclick="mark(${i},'reject')" title="${esc(t('shortcut_d'))}">${esc(t('card_reject'))}</button>
+      </div></div>`;
+  }).join('');
+}
+function pushUndo(list){
+  if(!list.length)return;
+  undoStack.push(list.map(r=>({r,prev:r.human_status})));
+  if(undoStack.length>20)undoStack.shift();
+  $('bundo').disabled=false;
+}
+function applyMark(r,val){if(r.human_status!==val)r.human_status=val;}
+function mark(i,val){
+  const r=shown[i];
+  pushUndo([r]); applyMark(r,val);
+  $('hint').textContent=t('hint_marked',{val:t(HUMAN_KEY[val]||val)});
+  render();
+}
+function batchMark(val){
+  pushUndo(shown); shown.forEach(r=>applyMark(r,val));
+  $('hint').textContent=t('hint_batch',{val:t(HUMAN_KEY[val]||val),n:shown.length});
+  render();
+}
+function batchClear(){
+  const hit=shown.filter(r=>r.human_status);
+  pushUndo(hit); hit.forEach(r=>r.human_status='');
+  $('hint').textContent=t('hint_cleared',{n:hit.length});
+  render();
+}
+function undo(){
+  const last=undoStack.pop();
+  if(!last)return;
+  last.forEach(x=>x.r.human_status=x.prev);
+  $('bundo').disabled=undoStack.length===0;
+  $('hint').textContent=t('hint_undo',{n:last.length});
+  render();
+}
+function openModal(i){
+  modalList=shown.slice(); modalIdx=i;
+  renderModal();
+  $('modal').classList.add('show');
+}
+function renderModal(){
+  const r=modalList[modalIdx]; if(!r)return;
+  $('mimg').src='/img?path='+encodeURIComponent(r.file);
+  const skip=new Set(['raw_scores','file']);
+  let html='<h2>'+esc(r.file.split(/[\\/]/).pop())+'</h2><table>';
+  cols.forEach(c=>{if(!skip.has(c))html+=`<tr><td>${esc(c)}</td><td>${esc(r[c])}</td></tr>`;});
+  html+='</table>';
+  try{
+    const raw=JSON.parse(r.raw_scores||'{}');
+    html+='<h2 style="margin-top:14px">'+esc(t('modal_confidence'))+'</h2>';
+    Object.keys(raw).forEach(k=>{
+      html+=`<div style="margin-bottom:8px"><b>${esc(k)}</b><br>`+
+        Object.entries(raw[k]).map(([t,v])=>`<span style="display:inline-block;margin:1px 3px;color:var(--muted);font-size:11px">${esc(t)} <span style="color:var(--accent)">${Number(v).toFixed(2)}</span></span>`).join('')+'</div>';
+    });
+  }catch(e){}
+  const ri=ratingInfo(r), sum=(ri.s+ri.q+ri.e)||1;
+  html+=`<h2 style="margin-top:14px">${esc(t('modal_rating_sanity'))}</h2>
+    <div class="rbar"><i style="width:${(ri.s/sum*100).toFixed(1)}%;background:var(--ok)"></i><i style="width:${(ri.q/sum*100).toFixed(1)}%;background:var(--warn)"></i><i style="width:${(ri.e/sum*100).toFixed(1)}%;background:var(--bad)"></i></div>
+    <div class="rline">s <b>${ri.s.toFixed(3)}</b> · q <b>${ri.q.toFixed(3)}</b> · e <b>${ri.e.toFixed(3)}</b> · ${esc(t('modal_lead'))} <b>${ri.margin.toFixed(3)}</b> · ${esc(t('modal_consensus'))} <b>${RATING_CONSENSUS}</b></div>
+    <div class="judge ${ri.cls}" style="margin:6px 0">${esc(ri.badge)} · ${esc(ri.msg)}</div>
+    <div class="rline">${esc(t('modal_e_tags'))}：${esc(ri.eh.join(', ')||t('modal_none'))}<br>${esc(t('modal_q_tags'))}：${esc(ri.qh.slice(0,8).join(', ')||t('modal_none'))}</div>`;
+  const ai=aiInfo(r);
+  html+=`<h2 style="margin-top:14px">${esc(t('modal_ai_signal'))}</h2>
+    <div class="rline">ai-generated <b>${ai.g.toFixed(3)}</b> · ai-assisted <b>${ai.a.toFixed(3)}</b><br>official_art <b>${ai.o.toFixed(3)}</b> · photo_(medium) <b>${ai.p.toFixed(3)}</b></div>
+    <div class="judge ${ai.cls}" style="margin:6px 0">${esc(t(AI_KEY[ai.sig]))}${esc(t('modal_ai_note'))}</div>`;
+  html+=`<div id="macts">
+    <button class="${r.human_status==='pass'?'sel ok':''}" onclick="modalMark('pass')">${esc(t('modal_pass'))}</button>
+    <button class="${r.human_status==='review'?'sel review':''}" onclick="modalMark('review')">${esc(t('modal_maybe'))}</button>
+    <button class="${r.human_status==='reject'?'sel reject':''}" onclick="modalMark('reject')">${esc(t('modal_reject'))}</button>
+  </div><div id="mnav">
+    <button onclick="modalStep(-1)">${esc(t('modal_prev'))}</button>
+    <span class="k" style="align-self:center">${modalIdx+1} / ${modalList.length}</span>
+    <button onclick="modalStep(1)">${esc(t('modal_next'))}</button>
+  </div>`;
+  $('minfo').innerHTML=html;
+}
+function modalMark(val){
+  const r=modalList[modalIdx]; if(!r)return;
+  pushUndo([r]); applyMark(r,val); render();
+  modalStep(1);
+}
+function modalStep(d){
+  const next=modalIdx+d;
+  if(next<0||next>=modalList.length){$('modal').classList.remove('show');return;}
+  modalIdx=next; renderModal();
+}
+function exportCSV(){
+  const head=[...cols];
+  const lines=[head.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')];
+  rows.forEach(r=>lines.push(head.map(c=>'"'+String(r[c]??'').replace(/"/g,'""')+'"').join(',')));
+  fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:lastCSV.replace(/(_reviewed)?\.csv$/i,'')+'_reviewed.csv',text:'\uFEFF'+lines.join('\r\n')})})
+    .then(r=>r.json()).then(d=>alert(t('export_ok',{path:d.path}))).catch(e=>alert(t('export_fail',{err:e})));
+}
+let lastCSV='review.csv', lastBatchId='', pollTimer=null;
+function sanitizePart(s){
+  s=String(s||'').trim().replace(/[\\/:*?"<>|]/g,'_').replace(/\s+/g,'_').replace(/^\.+|\.+$/g,'').slice(0,80);
+  return s||'unknown';
+}
+function timePart(){
+  const d=new Date(), p=n=>String(n).padStart(2,'0');
+  return $('ttime').value==='date'
+    ? `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`
+    : `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
+}
+function groupPart(r){
+  const g=$('ggroup').value;
+  if(g==='rating') return ({'rating:s':'s_safe','rating:q':'q_questionable','rating:e':'e_explicit'}[r.rating]||'无分级');
+  if(g==='auto') return ({auto_accept:'自动通过',review:'自动待复核',reject:'自动剔除',pass:'通过'}[r.status]||'未知');
+  return ({pass:'通过',review:'待定',reject:'剔除'}[r.human_status]||'未复核');
+}
+function aiPart(r){
+  const sig=aiInfo(r).sig;
+  return ({high_ai:'AI生成_高置信',likely_ai:'AI生成_疑似',ai_assisted:'AI辅助',none:'非AI_无信号'}[sig]||'非AI_无信号');
+}
+function archivePlan(){
+  const inc=$('incun').checked, split=$('splitai').checked, tp=timePart(), plan=[], skip=[];
+  rows.forEach(r=>{
+    if(!inc && !r.human_status){skip.push(r);return;}
+    const old=r.file;
+    const parts=[tp, sanitizePart(r.top_character||'unknown'), sanitizePart(groupPart(r))];
+    if(split) parts.push(aiPart(r));
+    parts.push(old.split(/[\\/]/).pop());
+    plan.push({r, file:old, dest:parts.join('/')});
+  });
+  return {plan, skip, tp};
+}
+function showArchivePreview(){
+  const {plan,skip}=archivePlan(), byDir={}, depth=$('splitai').checked?4:3;
+  plan.forEach(x=>{const d=x.dest.split('/').slice(0,depth).join(' / '); byDir[d]=(byDir[d]||0)+1;});
+  const title=t('arch_preview_path')+($('splitai').checked?t('arch_preview_ai'):'');
+  const skipMsg=$('incun').checked?'':t('arch_preview_skip',{n:skip.length});
+  let html=`<h3>${t('arch_preview_h3',{path:title,n:plan.length,skip:skipMsg})}</h3><table>`;
+  Object.entries(byDir).sort().forEach(([k,v])=>{html+=`<tr><td>${esc(k)}</td><td><b>${v}</b>${esc(t('arch_preview_noun'))}</td></tr>`;});
+  if(!plan.length) html+='<tr><td>'+esc(t('arch_preview_empty'))+'</td></tr>';
+  html+='</table>';
+  $('archpanel').innerHTML=html; $('archpanel').classList.add('show');
+}
+async function doArchive(){
+  const {plan}=archivePlan();
+  if(!plan.length){alert(t('arch_no_items'));return;}
+  if(!confirm(t('arch_confirm',{n:plan.length})))return;
+  const batch_id='B'+Date.now();
+  try{
+    const res=await fetch('/api/archive',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({batch_id,items:plan.map(x=>({file:x.file,dest:x.dest}))})}).then(r=>r.json());
+    if(res.error) throw new Error(res.error);
+    const byFrom={}; (res.moved||[]).forEach(m=>byFrom[m.from]=m.to);
+    plan.forEach(x=>{const to=byFrom[x.file]; if(to){x.r.original_file=x.old||x.file; x.r.file=to;}});
+    if((res.moved||[]).length && !cols.includes('original_file')) cols.push('original_file');
+    if((res.moved||[]).length){lastBatchId=batch_id; $('undarch').disabled=false;}
+    $('archpanel').classList.remove('show');
+    $('hint').textContent=t('arch_done',{n:res.moved.length,fail:res.errors.length?t('arch_fail_n',{n:res.errors.length}):''});
+    refreshRawCount(); render();
+  }catch(e){alert(t('arch_fail',{err:e}));}
+}
+async function undoArchive(){
+  if(!lastBatchId)return;
+  try{
+    const res=await fetch('/api/undo_archive',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({batch_id:lastBatchId})}).then(r=>r.json());
+    if(res.error) throw new Error(res.error);
+    const byTo={}; (res.restored||[]).forEach(x=>byTo[x.to]=x.from);
+    rows.forEach(r=>{if(byTo[r.file]) r.file=byTo[r.file];});
+    lastBatchId=''; $('undarch').disabled=true;
+    $('hint').textContent=t('arch_undo_done',{n:res.restored.length,fail:res.errors.length?t('arch_fail_n',{n:res.errors.length}):''});
+    refreshRawCount(); render();
+  }catch(e){alert(t('arch_undo_fail',{err:e}));}
+}
+async function refreshRawCount(){
+  try{const d=await fetch('/api/raw').then(r=>r.json());$('rawcount').textContent=d.count;}catch(e){}
+}
+async function refreshCSVList(){
+  const list=await fetch('/api/csvs').then(r=>r.json()), s=$('servercsvs');
+  s.innerHTML='<option value="">'+esc(t('load_csv'))+'</option>';
+  list.forEach(n=>{const o=document.createElement('option');o.value=n;o.textContent=n;s.appendChild(o);});
+  return list;
+}
+async function tagRaw(){
+  if($('tagraw').disabled)return;
+  $('tagraw').disabled=true; $('tagstatus').textContent=t('tag_starting');
+  try{
+    const start=await fetch('/api/tag_raw',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({gpu:$('usegpu').checked})}).then(r=>r.json());
+    if(start.error) throw new Error(start.error);
+    pollTimer=setInterval(async()=>{
+      try{
+        const st=await fetch('/api/tag_status').then(r=>r.json());
+        if(st.lines&&st.lines.length)$('tagstatus').textContent=st.lines[st.lines.length-1];
+        if(!st.running){
+          clearInterval(pollTimer); pollTimer=null; $('tagraw').disabled=false;
+          if(st.error){$('tagstatus').textContent=t('tag_failed',{err:st.error});alert(t('tag_failed',{err:st.error}));return;}
+          $('tagstatus').textContent=t('tag_done',{name:st.out});
+          refreshRawCount(); await refreshCSVList();
+          lastCSV=st.out; loadServer(st.out);
+        }
+      }catch(e){clearInterval(pollTimer);pollTimer=null;$('tagraw').disabled=false;}
+    },1500);
+  }catch(e){$('tagraw').disabled=false;$('tagstatus').textContent='';alert(t('tag_start_fail',{err:e}));}
+}
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;lastCSV=f.name;f.text().then(t=>loadText(t,f.name));});
+const drop=$('drop');
+drop.addEventListener('click',()=>$('file').click());
+document.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
+document.addEventListener('dragleave',()=>drop.classList.remove('over'));
+document.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&f.name.toLowerCase().endsWith('.csv')){lastCSV=f.name;f.text().then(t=>loadText(t,f.name));}});
+['q','ast','hst','rst','jst','aist'].forEach(id=>$(id).addEventListener('input',render));
+$('ba').onclick=()=>batchMark('pass');
+$('br').onclick=()=>batchMark('reject');
+$('bclear').onclick=batchClear;
+$('bundo').onclick=undo;
+$('export').onclick=exportCSV;
+$('openfolder').onclick=()=>fetch('/api/open_folder');
+$('tagraw').onclick=tagRaw;
+$('prevarch').onclick=showArchivePreview;
+$('doarch').onclick=doArchive;
+$('undarch').onclick=undoArchive;
+$('openarch').onclick=()=>fetch('/api/open_archive');
+let lastCaps=null;
+function applyCaps(d){
+  lastCaps=d;
+  $('rawcount').textContent=d.raw_count;
+  $('tagstatus').title=d.detail||'';
+  if(d.gpu){
+    $('gpulabel').style.display='';
+    $('gpuname').textContent=t(d.backend==='rocm'?'gpu_accel_rocm':'gpu_accel_cuda');
+  } else $('gpulabel').style.display='none';
+}
+$('redetect').onclick=async()=>{
+  $('tagstatus').textContent=t('detect_gpu');
+  try{applyCaps(await fetch('/api/redetect',{method:'POST'}).then(r=>r.json()));$('tagstatus').textContent=t('detect_done');}
+  catch(e){$('tagstatus').textContent=t('detect_fail',{err:e});}
+};
+$('langsel').addEventListener('change',e=>{
+  LANG=e.target.value;
+  try{localStorage.setItem('tagger_lang',LANG);}catch(err){}
+  applyI18n(); refreshCSVList(); if(lastCaps) applyCaps(lastCaps); render();
+});
+applyI18n();
+fetch('/api/capabilities').then(r=>r.json()).then(applyCaps);
+$('close').onclick=()=>$('modal').classList.remove('show');
+$('modal').addEventListener('click',e=>{if(e.target===$('modal'))$('modal').classList.remove('show');});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'){$('modal').classList.remove('show');return;}
+  if($('modal').classList.contains('show')){
+    const k=e.key.toLowerCase();
+    if(k==='a'||k==='1'){e.preventDefault();modalMark('pass');}
+    else if(k==='d'||k==='3'){e.preventDefault();modalMark('reject');}
+    else if(k==='s'||k==='2'){e.preventDefault();modalMark('review');}
+    else if(e.key==='ArrowRight'){e.preventDefault();modalStep(1);}
+    else if(e.key==='ArrowLeft'){e.preventDefault();modalStep(-1);}
+  }
+});
+fetch('/api/csvs').then(r=>r.json()).then(list=>{
+  const s=$('servercsvs');
+  list.forEach(n=>{const o=document.createElement('option');o.value=n;o.textContent=n;s.appendChild(o);});
+  if(list.length){ const pick=list.slice().sort().pop(); lastCSV=pick; loadServer(pick); }
+});
+</script>
+</body>
+</html>"""
+
+
+def raw_images():
+    if not RAW_DIR.exists():
+        return []
+    return sorted(p for p in RAW_DIR.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXTS)
+
+
+def archive_entries():
+    if not ARCHIVE_LOG.exists():
+        return []
+    out = []
+    for line in ARCHIVE_LOG.read_text(encoding="utf-8").splitlines():
+        try:
+            out.append(json.loads(line))
+        except Exception:
+            pass
+    return out
+
+
+PROBE_CODE = (
+    "import torch;"
+    "print('CUDA', torch.cuda.is_available());"
+    "print('HIP', getattr(torch.version, 'hip', None));"
+    "print('VER', torch.__version__)"
+)
+
+
+def candidate_pythons():
+    """Collect Python interpreters that might have a CUDA/ROCm torch build."""
+    out = []
+
+    def add(p):
+        try:
+            p = Path(str(p).strip().strip('"\''))
+            if p.is_file() and p not in out:
+                out.append(p)
+        except Exception:
+            pass
+
+    cfg = BASE_DIR / "gpu_python.txt"
+    if cfg.exists():
+        for line in cfg.read_text(encoding="utf-8").splitlines():
+            if line.strip() and not line.strip().startswith("#"):
+                add(line)
+    if os.environ.get("TAGGER_GPU_PYTHON"):
+        add(os.environ["TAGGER_GPU_PYTHON"])
+    rels = [
+        "StabilityMatrix/Data/Packages/ComfyUI/venv/Scripts/python.exe",
+        "ai/StabilityMatrix/Data/Packages/ComfyUI/venv/Scripts/python.exe",
+        "ComfyUI/venv/Scripts/python.exe",
+        "ComfyUI_windows_portable/python_embeded/python.exe",
+        "ComfyUI_windows_portable/venv/Scripts/python.exe",
+    ]
+    for letter in "CDEFGHIJKLMNOPQRSTUVWXYZ":
+        root = Path(letter + ":/")
+        if not root.exists():
+            continue
+        for rel in rels:
+            add(root / rel)
+    add(sys.executable)
+    return out[:12]
+
+
+def probe_python(py: Path):
+    """Return {backend, python, torch} if this interpreter has working GPU torch."""
+    try:
+        r = subprocess.run(
+            [str(py), "-c", PROBE_CODE], capture_output=True, text=True,
+            timeout=25, encoding="utf-8", errors="replace",
+        )
+        if r.returncode != 0:
+            return None
+        info = dict(line.split(" ", 1) for line in r.stdout.strip().splitlines() if " " in line)
+        if info.get("CUDA") != "True":
+            return None
+        hip = info.get("HIP", "None")
+        backend = "rocm" if hip and hip != "None" else "cuda"
+        return {"backend": backend, "python": str(py), "torch": info.get("VER", "")}
+    except Exception:
+        return None
+
+
+def detect_gpu():
+    global GPU_INFO
+    for py in candidate_pythons():
+        hit = probe_python(py)
+        if hit:
+            name = "AMD ROCm" if hit["backend"] == "rocm" else "NVIDIA CUDA"
+            hit["detail"] = f"{name} · {hit['torch']} · {hit['python']}"
+            GPU_INFO = hit
+            return GPU_INFO
+    GPU_INFO = {"backend": "cpu", "python": "", "torch": "",
+                "detail": "未检测到 CUDA/ROCm 版 torch，使用便携 CPU；可在 gpu_python.txt 指定带 GPU torch 的 Python"}
+    return GPU_INFO
+
+
+def run_tagger(gpu: bool):
+    global TAG_STATE
+    TAG_STATE = {"running": True, "lines": [], "out": "", "error": ""}
+    try:
+        files = raw_images()
+        if not files:
+            raise RuntimeError("data/raw 中没有图片" if LANG == "zh" else "No images in data/raw")
+        out = TAG_DIR / ("auto_" + time.strftime("%Y%m%d_%H%M%S") + ".csv")
+        use_gpu = gpu and GPU_INFO.get("backend") in ("cuda", "rocm") and Path(GPU_INFO["python"]).is_file()
+        py = GPU_INFO["python"] if use_gpu else sys.executable
+        cmd = [py, str(BASE_DIR / "tagger_filter.py"),
+               "--input", str(RAW_DIR), "--out", str(out), "--lang", LANG]
+        if use_gpu:
+            cmd += ["--device", "cuda"]
+        if LANG == "zh":
+            label = ("GPU " + ("ROCm" if GPU_INFO["backend"] == "rocm" else "CUDA")) if use_gpu else "便携 CPU"
+            TAG_STATE["lines"].append("启动：" + label + f"，共 {len(files)} 张")
+        else:
+            label = ("GPU " + ("ROCm" if GPU_INFO["backend"] == "rocm" else "CUDA")) if use_gpu else "Portable CPU"
+            TAG_STATE["lines"].append("Starting: " + label + f", {len(files)} images")
+        proc = subprocess.Popen(
+            cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            text=True, encoding="utf-8", errors="replace", cwd=str(BASE_DIR),
+        )
+        for line in proc.stdout:
+            line = line.rstrip()
+            if line:
+                TAG_STATE["lines"].append(line)
+                if len(TAG_STATE["lines"]) > 60:
+                    TAG_STATE["lines"] = TAG_STATE["lines"][-60:]
+        code = proc.wait()
+        if code != 0:
+            raise RuntimeError(("打标进程退出码 " if LANG == "zh" else "Tagger exited with code ") + str(code))
+        TAG_STATE["out"] = out.name
+    except Exception as exc:
+        TAG_STATE["error"] = str(exc)
+    finally:
+        TAG_STATE["running"] = False
+
+
+def safe_dest(rel: str):
+    rel = str(rel).replace("\\", "/").strip("/")
+    if not rel or ".." in rel.split("/") or rel.startswith("/") or ":" in rel:
+        raise ValueError("非法归档路径")
+    target = (ARCHIVE_DIR / rel).resolve()
+    if ARCHIVE_DIR.resolve() not in target.parents and target != ARCHIVE_DIR.resolve():
+        raise ValueError("归档路径越界")
+    return target
+
+
+def move_one(src: Path, target: Path):
+    """Move src to target without overwriting; return actual destination."""
+    target.parent.mkdir(parents=True, exist_ok=True)
+    final = target
+    if final.exists():
+        stem, suffix = target.stem, target.suffix
+        n = 1
+        while True:
+            final = target.with_name(f"{stem}_{n}{suffix}")
+            if not final.exists():
+                break
+            n += 1
+    shutil.move(str(src), str(final))
+    return final
+
+
+class Handler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def send_bytes(self, data, ctype="application/octet-stream", code=200):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def send_json(self, obj, code=200):
+        self.send_bytes(json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json", code)
+
+    def read_json(self):
+        n = int(self.headers.get("Content-Length", 0))
+        return json.loads(self.rfile.read(n).decode("utf-8"))
+
+    def do_GET(self):
+        u = urlparse(self.path)
+        qs = parse_qs(u.query)
+        if u.path == "/":
+            self.send_bytes(HTML.encode("utf-8"), "text/html; charset=utf-8")
+            return
+        if u.path == "/api/open_folder":
+            try:
+                TAG_DIR.mkdir(parents=True, exist_ok=True)
+                os.startfile(str(TAG_DIR))
+                self.send_bytes(b"ok", "text/plain")
+            except Exception as e:
+                self.send_bytes(str(e).encode("utf-8"), code=500)
+            return
+        if u.path == "/api/open_archive":
+            try:
+                ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+                os.startfile(str(ARCHIVE_DIR))
+                self.send_bytes(b"ok", "text/plain")
+            except Exception as e:
+                self.send_bytes(str(e).encode("utf-8"), code=500)
+            return
+        if u.path == "/api/capabilities":
+            self.send_json({"gpu": GPU_INFO["backend"] in ("cuda", "rocm"),
+                            "backend": GPU_INFO["backend"], "detail": GPU_INFO["detail"],
+                            "raw_count": len(raw_images())})
+            return
+        if u.path == "/api/raw":
+            self.send_json({"dir": str(RAW_DIR), "count": len(raw_images()),
+                            "files": [p.name for p in raw_images()[:200]]})
+            return
+        if u.path == "/api/tag_status":
+            self.send_json({"running": TAG_STATE["running"], "lines": TAG_STATE["lines"][-15:],
+                            "out": TAG_STATE["out"], "error": TAG_STATE["error"]})
+            return
+        if u.path == "/api/archives":
+            entries = archive_entries()
+            self.send_json({"dir": str(ARCHIVE_DIR),
+                            "count": len([p for p in ARCHIVE_DIR.rglob("*") if p.is_file() and p.suffix.lower() in IMAGE_EXTS]) if ARCHIVE_DIR.exists() else 0,
+                            "log_count": len(entries),
+                            "batches": sorted({e.get("batch_id", "") for e in entries}, reverse=True)[:10]})
+            return
+        if u.path == "/api/csvs":
+            files = sorted(p.name for p in TAG_DIR.glob("*.csv")) if TAG_DIR.exists() else []
+            self.send_bytes(json.dumps(files, ensure_ascii=False).encode("utf-8"), "application/json")
+            return
+        if u.path == "/api/csv":
+            name = qs.get("name", [""])[0]
+            if not SAFE_NAME.match(name) or not name.lower().endswith(".csv"):
+                self.send_bytes(b"bad name", code=400)
+                return
+            p = TAG_DIR / name
+            if not p.exists():
+                self.send_bytes(b"not found", code=404)
+                return
+            self.send_bytes(p.read_bytes(), "text/csv; charset=utf-8")
+            return
+        if u.path == "/img":
+            raw = qs.get("path", [""])[0]
+            path = Path(unquote(raw))
+            if not path.is_file() or path.suffix.lower() not in IMAGE_EXTS:
+                self.send_bytes(b"not found", code=404)
+                return
+            thumb = qs.get("thumb", ["0"])[0] == "1"
+            if thumb:
+                THUMB_DIR.mkdir(parents=True, exist_ok=True)
+                key = hashlib.md5(str(path).encode("utf-8")).hexdigest() + ".jpg"
+                cache = THUMB_DIR / key
+                if not cache.exists():
+                    try:
+                        with Image.open(path) as im:
+                            im = ImageOps.exif_transpose(im).convert("RGB")
+                            im.thumbnail((420, 420))
+                            im.save(cache, "JPEG", quality=82)
+                    except Exception:
+                        self.send_bytes(b"bad image", code=500)
+                        return
+                path = cache
+            self.send_bytes(path.read_bytes(), "image/jpeg" if path.suffix.lower() == ".jpg" else "image/png")
+            return
+        self.send_bytes(b"not found", code=404)
+
+    def do_POST(self):
+        if self.path == "/api/redetect":
+            info = detect_gpu()
+            self.send_json({"gpu": info["backend"] in ("cuda", "rocm"),
+                            "backend": info["backend"], "detail": info["detail"],
+                            "raw_count": len(raw_images())})
+            return
+        if self.path == "/api/tag_raw":
+            try:
+                data = self.read_json()
+                if TAG_STATE["running"]:
+                    self.send_json({"error": "打标任务正在运行"}, code=409)
+                    return
+                threading.Thread(target=run_tagger, args=(bool(data.get("gpu")),), daemon=True).start()
+                self.send_json({"started": True})
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
+            return
+        if self.path == "/api/archive":
+            try:
+                data = self.read_json()
+                batch_id = str(data.get("batch_id") or time.strftime("%Y%m%d_%H%M%S"))
+                moved, errors = [], []
+                ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+                with ARCHIVE_LOG.open("a", encoding="utf-8") as log:
+                    for item in data.get("items", []):
+                        try:
+                            src = Path(item["file"])
+                            if not src.is_file() or src.suffix.lower() not in IMAGE_EXTS:
+                                raise ValueError("源文件不存在或不是图片")
+                            target = safe_dest(item["dest"])
+                            final = move_one(src, target)
+                            entry = {"ts": time.strftime("%Y-%m-%d %H:%M:%S"), "batch_id": batch_id,
+                                     "from": str(src), "to": str(final), "dest": item["dest"]}
+                            log.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                            moved.append(entry)
+                        except Exception as e:
+                            errors.append({"file": item.get("file", ""), "error": str(e)})
+                self.send_json({"batch_id": batch_id, "moved": moved, "errors": errors})
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
+            return
+        if self.path == "/api/undo_archive":
+            try:
+                data = self.read_json()
+                entries = archive_entries()
+                batch_id = data.get("batch_id") or (entries[-1].get("batch_id", "") if entries else "")
+                undo = [e for e in entries if e.get("batch_id") == batch_id]
+                restored, errors = [], []
+                for e in reversed(undo):
+                    try:
+                        src, dst = Path(e["to"]), Path(e["from"])
+                        if not src.is_file():
+                            raise ValueError("归档文件已不存在")
+                        if dst.exists():
+                            raise ValueError("原位置已有同名文件")
+                        dst.parent.mkdir(parents=True, exist_ok=True)
+                        shutil.move(str(src), str(dst))
+                        restored.append(e)
+                    except Exception as ex:
+                        errors.append({"file": e.get("to", ""), "error": str(ex)})
+                done = {id(e) for e in restored}
+                remain = [e for e in entries if id(e) not in done]
+                ARCHIVE_LOG.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in remain), encoding="utf-8")
+                self.send_json({"batch_id": batch_id, "restored": restored, "errors": errors})
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
+            return
+        if self.path != "/api/save":
+            self.send_bytes(b"not found", code=404)
+            return
+        try:
+            data = self.read_json()
+            name = data.get("name", "")
+            if not SAFE_NAME.match(name) or not name.lower().endswith(".csv"):
+                raise ValueError("bad filename")
+            p = TAG_DIR / name
+            p.write_text(data["text"], encoding="utf-8")
+            self.send_json({"path": str(p)})
+        except Exception as e:
+            self.send_json({"error": str(e)}, code=400)
+
+
+def main():
+    global LANG, HTML, TAG_DIR, THUMB_DIR, RAW_DIR, ARCHIVE_DIR, ARCHIVE_LOG
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8765)
+    ap.add_argument("--data-dir", default=str(DEFAULT_DATA_DIR))
+    ap.add_argument("--no-browser", action="store_true")
+    ap.add_argument("--lang", choices=("zh", "en"), default="zh", help="initial UI language")
+    args = ap.parse_args()
+    LANG = args.lang
+    HTML = HTML.replace("%%INIT_LANG%%", args.lang)
+    base_data = Path(args.data_dir)
+    TAG_DIR = base_data / "tagged"
+    THUMB_DIR = base_data / "thumbs"
+    RAW_DIR = base_data / "raw"
+    ARCHIVE_DIR = base_data / "archived"
+    ARCHIVE_LOG = ARCHIVE_DIR / "_archive_log.jsonl"
+    for d in (TAG_DIR, THUMB_DIR, RAW_DIR, ARCHIVE_DIR):
+        d.mkdir(parents=True, exist_ok=True)
+    srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
+    url = f"http://127.0.0.1:{args.port}"
+    if LANG == "zh":
+        print("复核台地址:", url, flush=True)
+        print("CSV 目录:", TAG_DIR, flush=True)
+        print("Raw 目录:", RAW_DIR, "归档目录:", ARCHIVE_DIR, flush=True)
+        print("GPU 检测:", detect_gpu()["detail"], flush=True)
+    else:
+        print("Review workbench:", url, flush=True)
+        print("CSV dir:", TAG_DIR, flush=True)
+        print("Raw dir:", RAW_DIR, "Archive dir:", ARCHIVE_DIR, flush=True)
+        print("GPU detect:", detect_gpu()["detail"], flush=True)
+    if not args.no_browser:
+        threading.Timer(0.8, lambda: webbrowser.open(url)).start()
+    try:
+        srv.serve_forever()
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
