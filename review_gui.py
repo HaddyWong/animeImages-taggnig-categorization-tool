@@ -158,6 +158,8 @@ input[type=text]{min-width:170px;cursor:text}
     <select id="servercsvs"><option value="" data-i18n="load_csv">导入服务器 CSV…</option></select>
     <button id="export" class="primary" data-i18n="export">导出复核 CSV</button>
     <button id="exportindex" data-i18n="export_index">导出三库索引</button>
+    <button id="exphist" data-i18n="exphist">导出历史</button>
+    <button id="auditbtn" data-i18n="auditbtn">审计日志</button>
     <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
   </div>
   <div class="bar">
@@ -181,6 +183,7 @@ input[type=text]{min-width:170px;cursor:text}
       <option value="rating:s" data-i18n="rst_s">分级 s（安全）</option>
       <option value="rating:q" data-i18n="rst_q">分级 q（存疑）</option>
       <option value="rating:e" data-i18n="rst_e">分级 e（露骨）</option>
+      <option value="__none" data-i18n="rst_none">无分级</option>
     </select>
     <select id="jst" data-i18n-title="jst_title">
       <option value="" data-i18n="jst_all">全部分级判定</option>
@@ -209,6 +212,10 @@ input[type=text]{min-width:170px;cursor:text}
     <select id="dssel" data-i18n-title="ds_title">
       <option value="" data-i18n="ds_all">全部批次</option>
     </select>
+    <input type="number" id="tcmin" min="0" style="width:92px" data-i18n-ph="tc_ph" data-i18n-title="tc_title">
+    <input type="number" id="tcmax" min="0" style="width:64px" data-i18n-title="tcmax_title">
+    <input type="date" id="dfrom" style="width:140px" data-i18n-title="dfrom_title">
+    <input type="date" id="dto" style="width:140px" data-i18n-title="dto_title">
     <select id="expscope" data-i18n-title="exp_scope_title">
       <option value="filtered" data-i18n="exp_filtered">导出当前筛选</option>
       <option value="all" data-i18n="exp_all">导出全部记录</option>
@@ -348,6 +355,16 @@ const I18N={
     incun:'含未复核', splitai_title:'归档层级顺序（旧版固定为 时间→角色→分组[→AI]）', splitai:'区分 AI 生成',
     seg_label:'归档层级：', seg_title:'归档目录层级，可自选顺序与组合', seg_none:'无', seg_time:'时间', seg_character:'角色', seg_grade:'人工判定', seg_rating:'分级 s/q/e', seg_auto:'自动判定', seg_ai:'AI 生成',
     seg_dup:'层级选项重复，已自动忽略',
+    rst_none:'无分级', tc_ph:'标签数≥', tc_title:'按 general 标签数量下限筛选', tcmax_title:'标签数上限',
+    dfrom_title:'更新日期起', dto_title:'更新日期止',
+    bulk_confirm:'确认批量操作：将把当前筛选的 {n} 张图全部标记为「{val}」，可通过「撤销上次批量」恢复。继续？',
+    bulk_confirm_rating:'确认批量分级：将把当前筛选的 {n} 张图的人工分级全部设为「{val}」，可通过「撤销上次批量」恢复。继续？',
+    bulk_confirm_clear:'确认清除：将清空当前筛选中 {n} 张图的人工状态，可通过「撤销上次批量」恢复。继续？',
+    ds_mark_confirm:'确认把批次「{name}」的全部图片标记为{val}？',
+    exphist:'导出历史', exphist_h3:'导出历史', exphist_del:'删除记录', exphist_empty:'暂无导出记录',
+    exphist_del_confirm:'确认删除这条导出历史记录？（只删记录，不删磁盘上的 CSV 文件）',
+    auditbtn:'审计日志', audit_h3:'操作审计日志（最近 300 条）', audit_empty:'暂无审计记录',
+    col_time:'时间', col_file:'文件', col_scope:'范围', col_rows:'行数', col_acts:'操作', col_action:'操作', col_detail:'详情',
     prevarch:'预览归档', doarch:'执行归档', undarch:'撤销上次归档', openarch:'打开归档目录', close:'关闭 (Esc)',
     auto_badge_title:'自动打标判定', human_badge_title:'人工复核判定', ai_meta_title:'Danbooru meta 头弱信号：ai-generated / ai-assisted / photo_(medium)',
     shortcut_a:'快捷键 A', shortcut_s:'快捷键 S', shortcut_d:'快捷键 D',
@@ -417,6 +434,16 @@ const I18N={
     incun:'Include unreviewed', splitai_title:'Archive level order (legacy fixed layout: time→character→group[→AI])', splitai:'Split by AI generation',
     seg_label:'Archive levels:', seg_title:'Archive directory levels, order and mix freely', seg_none:'None', seg_time:'Time', seg_character:'Character', seg_grade:'Human decision', seg_rating:'Rating s/q/e', seg_auto:'Auto decision', seg_ai:'AI generation',
     seg_dup:'Duplicate level options are ignored',
+    rst_none:'No rating', tc_ph:'tags ≥', tc_title:'Filter by minimum general tag count', tcmax_title:'Max tag count',
+    dfrom_title:'Updated from date', dto_title:'Updated to date',
+    bulk_confirm:'Confirm bulk action: mark ALL {n} images in the current filter as "{val}". You can undo via Undo last bulk. Continue?',
+    bulk_confirm_rating:'Confirm bulk rating: set the human rating of ALL {n} images in the current filter to "{val}". You can undo via Undo last bulk. Continue?',
+    bulk_confirm_clear:'Confirm clear: remove the human status of {n} images in the current filter. You can undo via Undo last bulk. Continue?',
+    ds_mark_confirm:'Mark every image of batch "{name}" as {val}?',
+    exphist:'Export history', exphist_h3:'Export history', exphist_del:'Delete record', exphist_empty:'No export records yet',
+    exphist_del_confirm:'Delete this export history record? (only the record is removed; the CSV file stays on disk)',
+    auditbtn:'Audit log', audit_h3:'Audit log (last 300)', audit_empty:'No audit entries yet',
+    col_time:'Time', col_file:'File', col_scope:'Scope', col_rows:'Rows', col_acts:'Actions', col_action:'Action', col_detail:'Detail',
     prevarch:'Preview archive', doarch:'Run archive', undarch:'Undo last archive', openarch:'Open archive folder', close:'Close (Esc)',
     auto_badge_title:'Auto tagging decision', human_badge_title:'Human review decision', ai_meta_title:'Weak Danbooru meta signal: ai-generated / ai-assisted / photo_(medium)',
     shortcut_a:'Shortcut A', shortcut_s:'Shortcut S', shortcut_d:'Shortcut D',
@@ -512,6 +539,7 @@ function parseCSV(text){
 function currentFilters(){
   return {ast:$('ast').value, hst:$('hst').value, rst:$('rst').value, jst:$('jst').value,
           aist:$('aist').value, arc:$('arc').value, trd:$('trd').value, ds:$('dssel').value,
+          tcmin:$('tcmin').value, tcmax:$('tcmax').value, dfrom:$('dfrom').value, dto:$('dto').value,
           q:$('q').value.trim()};
 }
 function sortRows(){
@@ -560,7 +588,13 @@ function filtered(){
   return rows.filter(r=>{
     if(f.ast && (r.status||'')!==f.ast) return false;
     if(f.hst==='__none' ? !!r.human_status : (f.hst && r.human_status!==f.hst)) return false;
-    if(f.rst && r.rating!==f.rst) return false;
+    if(f.rst==='__none' ? !!r.rating : (f.rst && r.rating!==f.rst)) return false;
+    const tc=+r.general_tag_count||0;
+    if(f.tcmin!=='' && tc<+f.tcmin) return false;
+    if(f.tcmax!=='' && tc>+f.tcmax) return false;
+    const ud=String(r.updated_at||'').slice(0,10);
+    if(f.dfrom && (!ud||ud<f.dfrom)) return false;
+    if(f.dto && (!ud||ud>f.dto)) return false;
     if(f.jst && (r.rating_verdict||ratingInfo(r).cls)!==f.jst) return false;
     if(f.aist && aiInfo(r).sig!==f.aist) return false;
     if(f.arc==='unarchived' && +r.archived) return false;
@@ -650,13 +684,20 @@ function markRating(i,val){
   applyState([r.id],{human_rating:val},val?t('hint_rating',{val:t(RATING_KEY[val]||val)}):t('hint_rating_reset'));
 }
 function batchMark(val){
+  if(!shown.length)return;
+  if(!confirm(t('bulk_confirm',{n:shown.length,val:t(HUMAN_KEY[val]||val)})))return;
   applyState(shown.map(r=>r.id),{human_status:val},t('hint_batch',{val:t(HUMAN_KEY[val]||val),n:shown.length}));
 }
 function batchRating(val){
-  applyState(shown.map(r=>r.id),{human_rating:val},val?t('hint_batch_rating',{val:t(RATING_KEY[val]||val),n:shown.length}):t('hint_batch_rating_reset',{n:shown.length}));
+  if(!shown.length)return;
+  const label=val?t(RATING_KEY[val]||val):t('rating_auto');
+  if(!confirm(t('bulk_confirm_rating',{n:shown.length,val:label})))return;
+  applyState(shown.map(r=>r.id),{human_rating:val},val?t('hint_batch_rating',{val:label,n:shown.length}):t('hint_batch_rating_reset',{n:shown.length}));
 }
 function batchClear(){
   const hit=shown.filter(r=>r.human_status);
+  if(!hit.length)return;
+  if(!confirm(t('bulk_confirm_clear',{n:hit.length})))return;
   applyState(hit.map(r=>r.id),{human_status:''},t('hint_cleared',{n:hit.length}));
 }
 async function undo(){
@@ -867,7 +908,7 @@ drop.addEventListener('click',()=>$('file').click());
 document.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
 document.addEventListener('dragleave',()=>drop.classList.remove('over'));
 document.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&f.name.toLowerCase().endsWith('.csv')){f.text().then(txt=>importCSVToDB(f.name,txt));}});
-['q','ast','hst','rst','jst','aist','arc','trd','dssel'].forEach(id=>$(id).addEventListener('input',render));
+['q','ast','hst','rst','jst','aist','arc','trd','dssel','tcmin','tcmax','dfrom','dto'].forEach(id=>$(id).addEventListener('input',render));
 $('ba').onclick=()=>batchMark('pass');
 $('br').onclick=()=>batchMark('reject');
 $('bclear').onclick=batchClear;
@@ -958,6 +999,7 @@ function showDatasets(){
   <span class="k" id="dsstat"></span></div>`);
 }
 async function markTrained(name,val){
+  if(!confirm(t('ds_mark_confirm',{name,val:val?t('ds_mark'):t('ds_unmark')})))return;
   try{
     const d=await fetch('/api/datasets',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({op:'mark',name,trained:val})}).then(r=>r.json());
@@ -990,6 +1032,43 @@ async function exportMerged(){
 }
 $('impdata').onclick=showImport;
 $('dspanel').onclick=showDatasets;
+
+/* ---- export history & audit log ---- */
+async function showExportHistory(){
+  try{
+    const d=await fetch('/api/export_history').then(r=>r.json());
+    const rows=(d.history||[]).map(x=>`<tr><td>${esc(x.ts)}</td><td><b>${esc(x.filename)}</b></td>
+      <td>${esc(x.scope)}</td><td>${x.row_count}</td>
+      <td><button onclick="delExportRecord(${x.id})">${esc(t('exphist_del'))}</button></td></tr>`).join('')||
+      `<tr><td colspan="5" class="k">${esc(t('exphist_empty'))}</td></tr>`;
+    panelFrame(`<h3>${esc(t('exphist_h3'))}</h3>
+      <table><tr><th>${esc(t('col_time'))}</th><th>${esc(t('col_file'))}</th><th>${esc(t('col_scope'))}</th>
+      <th>${esc(t('col_rows'))}</th><th>${esc(t('col_acts'))}</th></tr>${rows}</table>
+      <div style="margin-top:8px"><button onclick="fetch('/api/open_folder')">${esc(t('openfolder'))}</button></div>`);
+  }catch(e){alert(String(e));}
+}
+async function delExportRecord(id){
+  if(!confirm(t('exphist_del_confirm',{id})))return;
+  try{
+    const d=await fetch('/api/export_history',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({op:'delete',id})}).then(r=>r.json());
+    if(d.error)throw new Error(d.error);
+    await showExportHistory();
+  }catch(e){alert(String(e));}
+}
+async function showAudit(){
+  try{
+    const d=await fetch('/api/audit').then(r=>r.json());
+    const rows=(d.log||[]).map(x=>`<tr><td>${esc(x.ts)}</td><td><b>${esc(x.action)}</b></td>
+      <td>${esc(x.detail)}</td><td>${x.row_count}</td></tr>`).join('')||
+      `<tr><td colspan="4" class="k">${esc(t('audit_empty'))}</td></tr>`;
+    panelFrame(`<h3>${esc(t('audit_h3'))}</h3>
+      <table><tr><th>${esc(t('col_time'))}</th><th>${esc(t('col_action'))}</th>
+      <th>${esc(t('col_detail'))}</th><th>${esc(t('col_rows'))}</th></tr>${rows}</table>`);
+  }catch(e){alert(String(e));}
+}
+$('exphist').onclick=showExportHistory;
+$('auditbtn').onclick=showAudit;
 
 $('tagraw').onclick=tagRaw;
 $('prevarch').onclick=showArchivePreview;
@@ -1325,6 +1404,16 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_bytes(json.dumps({"datasets": tagger_db.list_datasets(db())},
                                            ensure_ascii=False).encode("utf-8"), "application/json")
             return
+        if u.path == "/api/audit":
+            with DB_LOCK:
+                self.send_bytes(json.dumps({"log": tagger_db.recent_audit(db(), 300)},
+                                           ensure_ascii=False).encode("utf-8"), "application/json")
+            return
+        if u.path == "/api/export_history":
+            with DB_LOCK:
+                self.send_bytes(json.dumps({"history": tagger_db.list_export_history(db())},
+                                           ensure_ascii=False).encode("utf-8"), "application/json")
+            return
         if u.path == "/api/csv_info":
             fmap = archive_path_map()
             out = []
@@ -1392,6 +1481,8 @@ class Handler(BaseHTTPRequestHandler):
                     self.send_json({"error": "打标任务正在运行"}, code=409)
                     return
                 threading.Thread(target=run_tagger, args=(bool(data.get("gpu")),), daemon=True).start()
+                with DB_LOCK:
+                    tagger_db.log_audit(db(), "tag_raw_start", "gpu" if data.get("gpu") else "cpu", 0)
                 self.send_json({"started": True})
             except Exception as e:
                 self.send_json({"error": str(e)}, code=400)
@@ -1419,6 +1510,9 @@ class Handler(BaseHTTPRequestHandler):
                 if moved:
                     with DB_LOCK:
                         tagger_db.archive_commit(db(), batch_id, moved)
+                    tagger_db.log_audit(db(), "archive", batch_id, len(moved))
+                else:
+                    tagger_db.log_audit(db(), "archive_empty", batch_id, 0)
                 self.send_json({"batch_id": batch_id, "moved": moved, "errors": errors})
             except Exception as e:
                 self.send_json({"error": str(e)}, code=400)
@@ -1448,6 +1542,7 @@ class Handler(BaseHTTPRequestHandler):
                 if restored:
                     with DB_LOCK:
                         tagger_db.undo_archive_batch(db(), batch_id)
+                    tagger_db.log_audit(db(), "undo_archive", batch_id, len(restored))
                 self.send_json({"batch_id": batch_id, "restored": restored, "errors": errors})
             except Exception as e:
                 self.send_json({"error": str(e)}, code=400)
@@ -1476,6 +1571,7 @@ class Handler(BaseHTTPRequestHandler):
                 with DB_LOCK:
                     bid = tagger_db.set_state(db(), ids, fields, batch_id=str(data.get("batch_id") or ""),
                                               source="ui")
+                    tagger_db.log_audit(db(), "set_state", bid, len(ids))
                     summary = db_summary()
                 self.send_json({"batch_id": bid, "summary": summary})
             except Exception as e:
@@ -1486,6 +1582,7 @@ class Handler(BaseHTTPRequestHandler):
                 data = self.read_json()
                 with DB_LOCK:
                     n = tagger_db.undo_state_batch(db(), str(data.get("batch_id") or ""))
+                    tagger_db.log_audit(db(), "undo_state", str(data.get("batch_id") or ""), n)
                     summary = db_summary()
                 self.send_json({"undone": n, "summary": summary})
             except Exception as e:
@@ -1502,6 +1599,7 @@ class Handler(BaseHTTPRequestHandler):
                 with DB_LOCK:
                     n = tagger_db.import_csv(db(), p, preserve_human=True, source="import",
                                              archive_root=ARCHIVE_DIR)
+                    tagger_db.log_audit(db(), "import_csv", name, n)
                     summary = db_summary()
                 self.send_json({"name": name, "rows": n, "summary": summary})
             except Exception as e:
@@ -1521,6 +1619,7 @@ class Handler(BaseHTTPRequestHandler):
                 with DB_LOCK:
                     res = tagger_db.import_dataset(db(), src, name, csv_path=csvp,
                                                    library_dir=lib, copy=bool(data.get("copy", True)))
+                    tagger_db.log_audit(db(), "import_dataset", name, res.get("rows", 0))
                     res["summary"] = db_summary()
                 self.send_json(res)
             except Exception as e:
@@ -1536,11 +1635,28 @@ class Handler(BaseHTTPRequestHandler):
                         res = tagger_db.mark_trained(db(), name, int(data.get("trained", 1)),
                                                      note=str(data.get("note") or ""))
                         res["summary"] = db_summary()
+                        tagger_db.log_audit(db(), "dataset_mark_trained" if int(data.get("trained", 1))
+                                            else "dataset_unmark_trained", name, res.get("changed", 0))
                     elif op == "delete":
                         res = {"deleted": tagger_db.delete_dataset(db(), name), "summary": db_summary()}
+                        tagger_db.log_audit(db(), "dataset_delete_records", name, res["deleted"])
                     else:
                         raise ValueError("unknown op")
                 self.send_json(res)
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
+            return
+        if self.path == "/api/export_history":
+            try:
+                data = self.read_json()
+                op = str(data.get("op") or "")
+                if op == "delete":
+                    with DB_LOCK:
+                        n = tagger_db.delete_export_record(db(), int(data.get("id", 0)))
+                        tagger_db.log_audit(db(), "export_history_delete", str(data.get("id", "")), n)
+                    self.send_json({"deleted": n})
+                else:
+                    raise ValueError("unknown op")
             except Exception as e:
                 self.send_json({"error": str(e)}, code=400)
             return
@@ -1556,10 +1672,15 @@ class Handler(BaseHTTPRequestHandler):
                         rows = []
                         for nm in names:
                             rows += tagger_db.query_images(db(), {"dataset": str(nm)})["rows"]
+                        scope_label = "datasets:" + ",".join(str(n) for n in names)
                     else:
                         scope = data.get("scope", "filtered")
                         rows = tagger_db.query_images(db(), None if scope == "all" else (data.get("filters") or {}))["rows"]
+                        scope_label = str(scope)
                     p = tagger_db.export_csv(db(), TAG_DIR / name, rows=rows)
+                    tagger_db.add_export_record(db(), name, scope=scope_label,
+                                                filters=data.get("filters") or {}, row_count=len(rows))
+                    tagger_db.log_audit(db(), "export_csv", name, len(rows))
                 self.send_json({"path": p, "count": len(rows)})
             except Exception as e:
                 self.send_json({"error": str(e)}, code=400)

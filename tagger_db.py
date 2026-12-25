@@ -15,7 +15,7 @@ from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 DB_PATH = BASE / "data" / "tagger.db"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp",
               ".tif", ".tiff", ".gif", ".avif", ".heic", ".heif"}
@@ -127,6 +127,22 @@ CREATE TABLE IF NOT EXISTS archive_moves (
   ts TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_moves_batch ON archive_moves(batch_id);
+CREATE TABLE IF NOT EXISTS audit_log (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL,
+  action TEXT NOT NULL,
+  detail TEXT NOT NULL DEFAULT '',
+  row_count INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts DESC);
+CREATE TABLE IF NOT EXISTS export_history (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  ts TEXT NOT NULL,
+  filename TEXT NOT NULL,
+  scope TEXT NOT NULL DEFAULT '',
+  filters TEXT NOT NULL DEFAULT '',
+  row_count INTEGER NOT NULL DEFAULT 0
+);
 """
 
 
@@ -173,6 +189,22 @@ def _upgrade(conn):
         conn.execute("ALTER TABLE images ADD COLUMN dataset TEXT NOT NULL DEFAULT ''")
     if "trained" not in cols:
         conn.execute("ALTER TABLE images ADD COLUMN trained INTEGER NOT NULL DEFAULT 0")
+    conn.execute("""CREATE TABLE IF NOT EXISTS audit_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ts TEXT NOT NULL,
+      action TEXT NOT NULL,
+      detail TEXT NOT NULL DEFAULT '',
+      row_count INTEGER NOT NULL DEFAULT 0
+    )""")
+    conn.execute("CREATE INDEX IF NOT EXISTS idx_audit_ts ON audit_log(ts DESC)")
+    conn.execute("""CREATE TABLE IF NOT EXISTS export_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ts TEXT NOT NULL,
+      filename TEXT NOT NULL,
+      scope TEXT NOT NULL DEFAULT '',
+      filters TEXT NOT NULL DEFAULT '',
+      row_count INTEGER NOT NULL DEFAULT 0
+    )""")
     conn.execute("UPDATE images SET dataset=? WHERE dataset=''", (OWN_DATASET,))
     conn.execute("CREATE TABLE IF NOT EXISTS datasets (\n"
                  "  name TEXT PRIMARY KEY,\n"
@@ -611,9 +643,29 @@ def query_images(conn, filters=None, limit=0):
     elif f.get("hst"):
         where.append("human_status=?")
         params.append(f["hst"])
-    if f.get("rst"):
+    if f.get("rst") == "__none":
+        where.append("COALESCE(NULLIF(human_rating,''), rating)=''")
+    elif f.get("rst"):
         where.append("COALESCE(NULLIF(human_rating,''), rating)=?")
         params.append(f["rst"])
+    if f.get("tcmin"):
+        try:
+            where.append("general_tag_count>=?")
+            params.append(int(float(f["tcmin"])))
+        except (TypeError, ValueError):
+            pass
+    if f.get("tcmax"):
+        try:
+            where.append("general_tag_count<=?")
+            params.append(int(float(f["tcmax"])))
+        except (TypeError, ValueError):
+            pass
+    if f.get("dfrom"):
+        where.append("substr(updated_at,1,10)>=?")
+        params.append(f["dfrom"])
+    if f.get("dto"):
+        where.append("substr(updated_at,1,10)<=?")
+        params.append(f["dto"])
     if f.get("jst"):
         where.append("rating_verdict=?")
         params.append(f["jst"])
@@ -727,6 +779,36 @@ def export_csv(conn, path, rows=None, filters=None):
         w.writeheader()
         w.writerows(rows)
     return str(p)
+
+
+def log_audit(conn, action, detail="", row_count=0):
+    """Append one audit entry; also keeps every state change visible in one place."""
+    conn.execute("INSERT INTO audit_log(ts,action,detail,row_count) VALUES(?,?,?,?)",
+                 (now(), str(action), str(detail or ""), int(row_count or 0)))
+    conn.commit()
+
+
+def recent_audit(conn, limit=200):
+    rows = conn.execute("SELECT * FROM audit_log ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def add_export_record(conn, filename, scope="", filters=None, row_count=0):
+    conn.execute("INSERT INTO export_history(ts,filename,scope,filters,row_count) VALUES(?,?,?,?,?)",
+                 (now(), str(filename), str(scope or ""), json.dumps(filters or {}, ensure_ascii=False),
+                  int(row_count or 0)))
+    conn.commit()
+
+
+def list_export_history(conn, limit=200):
+    rows = conn.execute("SELECT * FROM export_history ORDER BY id DESC LIMIT ?", (int(limit),)).fetchall()
+    return [dict(r) for r in rows]
+
+
+def delete_export_record(conn, rec_id):
+    cur = conn.execute("DELETE FROM export_history WHERE id=?", (int(rec_id),))
+    conn.commit()
+    return cur.rowcount
 
 
 def three_library(conn):
