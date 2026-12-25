@@ -264,7 +264,7 @@ These labels originate from Danbooru community annotations, generalize poorly to
 
 ### Export
 
-"Export reviewed CSV" writes `data\tagged\<original>_reviewed.csv`, preserving all original columns plus `human_status`, `human_note` and `human_rating`. "Open export folder" reveals the directory in Explorer.
+Choose **Current filter only** (default, exports exactly the rows shown) or **All rows** from the export scope dropdown, then click "Export reviewed CSV" to write `data\tagged\<original>_reviewed.csv`, preserving all original columns plus `human_status`, `human_note` and `human_rating`. When a manual rating override exists, the exported `rating` keeps the auto value and `human_rating` stores the override, so "Restore auto" still works after re-import. "Open export folder" reveals the directory in Explorer.
 
 ---
 
@@ -291,8 +291,9 @@ data\archived\<time>\<character>\<group>[\<AI bucket>]\<filename>
 
 - By default **only human-reviewed images are archived**; check "Include unreviewed" to archive everything (e.g. purely by rating).
 - "Preview archive" lists the count per target directory before anything moves; "Run archive" moves files with `_1` suffixes to avoid overwrites.
-- "Undo last archive" restores a batch in place; every move is logged to `data\archived\_archive_log.jsonl`.
-- After archiving, the frontend updates `file` to the new path and appends `original_file` so exported CSVs never point to stale locations.
+- **Archive scope**: choose **All rows** (default) or **Current filter only** before previewing or running an archive.
+- "Undo last archive" restores a batch in place; every move is logged to `data\archived\_archive_log.jsonl`, and the latest batch remains undoable after a page reload.
+- Archiving automatically writes the updated `file` paths back to the loaded CSV in `data\tagged\` (and appends `original_file` with the earliest origin), so reopening the CSV still shows every image. Undo syncs the CSV back too. If an image is ever missing, the card shows an "Image missing" label instead of a blank thumbnail.
 
 Two common workflows:
 1. **Review then archive**: Tag raw → filter "Human: Unreviewed" → mark pass/reject → run archive (default: human decision).

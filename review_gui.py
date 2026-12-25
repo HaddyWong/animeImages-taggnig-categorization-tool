@@ -10,6 +10,7 @@ import csv
 import hashlib
 import io
 import json
+import mimetypes
 import os
 import re
 import shutil
@@ -20,7 +21,7 @@ import time
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, urlparse
 
 from PIL import Image, ImageOps
 
@@ -172,6 +173,10 @@ input[type=text]{min-width:150px;cursor:text}
       <option value="ai_assisted" data-i18n="aist_ai_assisted">疑似 AI 辅助</option>
       <option value="none" data-i18n="aist_none">无 AI 信号</option>
     </select>
+    <select id="expscope" data-i18n-title="exp_scope_title">
+      <option value="filtered" data-i18n="exp_filtered">导出当前筛选</option>
+      <option value="all" data-i18n="exp_all">导出全部记录</option>
+    </select>
     <button id="export" class="primary" data-i18n="export">导出复核 CSV</button>
     <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
     <span class="stat" id="stat"></span>
@@ -200,6 +205,10 @@ input[type=text]{min-width:150px;cursor:text}
     <button id="redetect" data-i18n-title="redetect_title" data-i18n="redetect">重检测 GPU</button>
     <span style="margin-left:auto"></span>
     <span class="k" data-i18n="archive_label">归档：</span>
+    <select id="archscope" data-i18n-title="arch_scope_title">
+      <option value="all" data-i18n="arch_all">全部记录</option>
+      <option value="filtered" data-i18n="arch_filtered">当前筛选</option>
+    </select>
     <select id="ttime" data-i18n-title="ttime_title">
       <option value="date" data-i18n="ttime_date">时间=日期</option>
       <option value="batch" data-i18n="ttime_batch">时间=批次</option>
@@ -238,17 +247,17 @@ const I18N={
     brating_title:'批量设置人工分级（仅作用于当前筛选）', bsetrating:'应用分级',
     jst_title:'按分级合理性筛选', jst_all:'全部分级判定', jst_ok:'分级合理', jst_warn:'需留意', jst_bad:'边界/冲突', jst_none:'无分数',
     aist_title:'按 AI 生成信号筛选（Danbooru meta 头弱信号）', aist_all:'全部 AI 信号', aist_high_ai:'高置信 AI 生成', aist_likely_ai:'疑似 AI 生成', aist_ai_assisted:'疑似 AI 辅助', aist_none:'无 AI 信号',
-    export:'导出复核 CSV', openfolder:'打开导出目录', bulk_before:'一键操作（仅作用于当前筛选', bulk_after:'条）：',
+    export:'导出复核 CSV', exp_scope_title:'选择导出范围', exp_filtered:'导出当前筛选', exp_all:'导出全部记录', openfolder:'打开导出目录', bulk_before:'一键操作（仅作用于当前筛选', bulk_after:'条）：',
     ba:'全部通过 (A)', br:'全部剔除 (D)', bclear:'清除人工标记', bundo:'撤销上次批量',
     raw_before:'raw 待处理', raw_after:'张', tagraw:'打标 raw 并载入', gpu_accel:'GPU 加速', redetect_title:'重新检测 AMD ROCm / NVIDIA CUDA；也可在 gpu_python.txt 指定 Python 路径', redetect:'重检测 GPU',
-    archive_label:'归档：', ttime_title:'第一层目录', ttime_date:'时间=日期', ttime_batch:'时间=批次', char_sep:'/ 角色 /',
+    archive_label:'归档：', arch_scope_title:'归档范围', arch_all:'全部记录', arch_filtered:'当前筛选', ttime_title:'第一层目录', ttime_date:'时间=日期', ttime_batch:'时间=批次', char_sep:'/ 角色 /',
     ggroup_title:'第三层目录（分组）', ggroup_human:'分组=人工判定', ggroup_rating:'分组=分级 s/q/e', ggroup_auto:'分组=自动判定',
     incun:'含未复核', splitai_title:'勾选后增加第四层目录：AI生成_高置信 / AI生成_疑似 / AI辅助 / 非AI_无信号', splitai:'区分 AI 生成',
     prevarch:'预览归档', doarch:'执行归档', undarch:'撤销上次归档', openarch:'打开归档目录', close:'关闭 (Esc)',
     auto_badge_title:'自动打标判定', human_badge_title:'人工复核判定', ai_meta_title:'Danbooru meta 头弱信号：ai-generated / ai-assisted / photo_(medium)',
     shortcut_a:'快捷键 A', shortcut_s:'快捷键 S', shortcut_d:'快捷键 D',
     card_pass:'通过', card_maybe:'待定', card_reject:'剔除', card_char:'角色', card_rating:'分级', card_ip:'IP',
-    card_ai:'AI 生成', card_assist:'辅助', card_photo:'照片', empty_filter:'没有符合条件的图片（可调整上方筛选条件）',
+    card_ai:'AI 生成', card_assist:'辅助', card_photo:'照片', empty_filter:'没有符合条件的图片（可调整上方筛选条件）', img_missing:'图片缺失',
     stat:'总 <b>{total}</b> · 自动(通过 <b>{aok}</b>/待复核 <b>{arev}</b>/剔除 <b>{arej}</b>) · 人工(通过 <b>{hok}</b>/待定 <b>{hrev}</b>/剔除 <b>{hrej}</b>/未复核 <b>{hnone}</b>) · 分级(合理 <b>{jok}</b>/留意 <b>{jwarn}</b>/边界冲突 <b>{jbad}</b>/人工修正 <b>{hr}</b>) · AI(高 <b>{aih}</b>/疑 <b>{ail}</b>/辅助 <b>{aia}</b>) · 显示 <b>{shown}</b>',
     hint_imported:'已导入 {name}，共 {n} 条', hint_marked:'已标记 1 条为{val}', hint_batch:'已一键{val} {n} 条', hint_cleared:'已清除 {n} 条人工标记', hint_undo:'已撤销上次批量操作（{n} 条）',
     hint_rating:'已将 1 条人工分级设为 {val}', hint_rating_reset:'已恢复 1 条自动分级',
@@ -263,11 +272,12 @@ const I18N={
     modal_confidence:'置信度明细', modal_rating_sanity:'分级合理性', modal_rating_override:'人工修正分级', modal_lead:'领先差值', modal_consensus:'共识阈值',
     modal_e_tags:'露骨标签(e)', modal_q_tags:'参考标签(q)', modal_none:'无', modal_ai_signal:'AI 生成信号（弱参考）',
     modal_ai_note:'（≥0.80 高置信 / ≥0.50 疑似，非鉴伪结论）', modal_pass:'通过 (A)', modal_maybe:'待定 (S)', modal_reject:'剔除 (D)', modal_prev:'← 上一张', modal_next:'下一张 →',
-    export_ok:'已导出到：{path}', export_fail:'导出失败：{err}',
+    export_ok:'已导出 {n} 条到：{path}', export_fail:'导出失败：{err}',
     arch_preview_h3:'归档预览（{path}）：将移动 <b>{n}</b> 张{skip}', arch_preview_path:'时间 → 角色 → 分组', arch_preview_ai:' → AI 归属',
     arch_preview_skip:'，另有 {n} 张未复核不移动', arch_preview_noun:' 张', arch_preview_empty:'没有可归档的图片',
     arch_no_items:'没有可归档的图片', arch_confirm:'将移动 {n} 张照片到归档目录，继续？', arch_fail:'归档失败：{err}',
     arch_done:'已归档 {n} 张{fail}', arch_fail_n:'，失败 {n} 张', arch_undo_done:'已撤销归档 {n} 张{fail}', arch_undo_fail:'撤销失败：{err}',
+    arch_csv_saved:'CSV 已同步更新：{name}', arch_csv_fail:'（CSV 自动同步失败：{err}，请手动导出复核 CSV）',
     tag_starting:'正在启动打标…', tag_failed:'打标失败：{err}', tag_done:'打标完成：{name}', tag_start_fail:'启动打标失败：{err}',
     detect_gpu:'正在检测 GPU…', detect_done:'GPU 检测完成', detect_fail:'检测失败：{err}', gpu_accel_rocm:'ROCm GPU 加速', gpu_accel_cuda:'CUDA GPU 加速'
   },
@@ -280,17 +290,17 @@ const I18N={
     brating_title:'Bulk set manual rating (current filter only)', bsetrating:'Apply rating',
     jst_title:'Filter by rating sanity', jst_all:'All rating verdicts', jst_ok:'OK', jst_warn:'Caution', jst_bad:'Borderline / conflict', jst_none:'No score',
     aist_title:'Filter by AI-generation signal (weak Danbooru meta head)', aist_all:'All AI signals', aist_high_ai:'High-confidence AI', aist_likely_ai:'Likely AI', aist_ai_assisted:'Likely AI-assisted', aist_none:'No AI signal',
-    export:'Export reviewed CSV', openfolder:'Open export folder', bulk_before:'Bulk actions (current filter only:', bulk_after:'items):',
+    export:'Export reviewed CSV', exp_scope_title:'Export scope', exp_filtered:'Current filter only', exp_all:'All rows', openfolder:'Open export folder', bulk_before:'Bulk actions (current filter only:', bulk_after:'items):',
     ba:'Pass all (A)', br:'Reject all (D)', bclear:'Clear human marks', bundo:'Undo last bulk',
     raw_before:'raw pending', raw_after:'images', tagraw:'Tag raw & load', gpu_accel:'GPU acceleration', redetect_title:'Redetect AMD ROCm / NVIDIA CUDA; you can also set Python path in gpu_python.txt', redetect:'Redetect GPU',
-    archive_label:'Archive:', ttime_title:'First-level directory', ttime_date:'Time=date', ttime_batch:'Time=batch', char_sep:'/ Character /',
+    archive_label:'Archive:', arch_scope_title:'Archive scope', arch_all:'All rows', arch_filtered:'Current filter only', ttime_title:'First-level directory', ttime_date:'Time=date', ttime_batch:'Time=batch', char_sep:'/ Character /',
     ggroup_title:'Third-level directory (group)', ggroup_human:'Group=human decision', ggroup_rating:'Group=rating s/q/e', ggroup_auto:'Group=auto decision',
     incun:'Include unreviewed', splitai_title:'Adds a 4th directory level: AI_high / AI_likely / AI_assisted / Non_AI', splitai:'Split by AI generation',
     prevarch:'Preview archive', doarch:'Run archive', undarch:'Undo last archive', openarch:'Open archive folder', close:'Close (Esc)',
     auto_badge_title:'Auto tagging decision', human_badge_title:'Human review decision', ai_meta_title:'Weak Danbooru meta signal: ai-generated / ai-assisted / photo_(medium)',
     shortcut_a:'Shortcut A', shortcut_s:'Shortcut S', shortcut_d:'Shortcut D',
     card_pass:'Pass', card_maybe:'Maybe', card_reject:'Reject', card_char:'Character', card_rating:'Rating', card_ip:'IP',
-    card_ai:'AI gen', card_assist:'Assist', card_photo:'Photo', empty_filter:'No matching images (adjust the filters above)',
+    card_ai:'AI gen', card_assist:'Assist', card_photo:'Photo', empty_filter:'No matching images (adjust the filters above)', img_missing:'Image missing',
     stat:'Total <b>{total}</b> · Auto(pass <b>{aok}</b>/review <b>{arev}</b>/reject <b>{arej}</b>) · Human(pass <b>{hok}</b>/maybe <b>{hrev}</b>/reject <b>{hrej}</b>/unreviewed <b>{hnone}</b>) · Rating(OK <b>{jok}</b>/caution <b>{jwarn}</b>/borderline <b>{jbad}</b>/manual <b>{hr}</b>) · AI(high <b>{aih}</b>/likely <b>{ail}</b>/assisted <b>{aia}</b>) · Shown <b>{shown}</b>',
     hint_imported:'Imported {name}, {n} rows', hint_marked:'Marked 1 row as {val}', hint_batch:'Bulk marked {n} rows as {val}', hint_cleared:'Cleared {n} human marks', hint_undo:'Undid last bulk action ({n} rows)',
     hint_rating:'Set manual rating for 1 row to {val}', hint_rating_reset:'Restored auto rating for 1 row',
@@ -305,11 +315,12 @@ const I18N={
     modal_confidence:'Confidence details', modal_rating_sanity:'Rating sanity', modal_rating_override:'Manual rating override', modal_lead:'Lead margin', modal_consensus:'Consensus threshold',
     modal_e_tags:'Explicit tags (e)', modal_q_tags:'Reference tags (q)', modal_none:'none', modal_ai_signal:'AI-generation signal (weak reference)',
     modal_ai_note:'(>=0.80 high confidence / >=0.50 likely; not a detection verdict)', modal_pass:'Pass (A)', modal_maybe:'Maybe (S)', modal_reject:'Reject (D)', modal_prev:'← Previous', modal_next:'Next →',
-    export_ok:'Exported to: {path}', export_fail:'Export failed: {err}',
+    export_ok:'Exported {n} rows to: {path}', export_fail:'Export failed: {err}',
     arch_preview_h3:'Archive preview ({path}): moving <b>{n}</b> images{skip}', arch_preview_path:'Time / Character / Group', arch_preview_ai:' / AI bucket',
     arch_preview_skip:', {n} unreviewed skipped', arch_preview_noun:' images', arch_preview_empty:'No images to archive',
     arch_no_items:'No images to archive', arch_confirm:'Move {n} images to the archive folder?', arch_fail:'Archive failed: {err}',
     arch_done:'Archived {n} images{fail}', arch_fail_n:', {n} failed', arch_undo_done:'Undid archive for {n} images{fail}', arch_undo_fail:'Undo failed: {err}',
+    arch_csv_saved:'CSV synced: {name}', arch_csv_fail:'(CSV auto-sync failed: {err}; please export reviewed CSV manually)',
     tag_starting:'Starting tagging…', tag_failed:'Tagging failed: {err}', tag_done:'Tagging done: {name}', tag_start_fail:'Failed to start tagging: {err}',
     detect_gpu:'Detecting GPU…', detect_done:'GPU detection done', detect_fail:'Detection failed: {err}', gpu_accel_rocm:'ROCm GPU acceleration', gpu_accel_cuda:'CUDA GPU acceleration'
   }
@@ -435,7 +446,7 @@ function render(){
     const hc=r.human_status?`<span class="badge human ${humanCls(r.human_status)}" title="${esc(t('human_badge_title'))}">${LANG==='zh'?'人工:':''}${esc(t(HUMAN_KEY[r.human_status]||r.human_status))}</span>`:'';
     const ri=ratingInfo(r), ai=aiInfo(r), src='/img?path='+encodeURIComponent(r.file)+'&thumb=1';
     return `<div class="card s-${cls}" data-i="${i}">
-      <div class="thumb" onclick="openModal(${i})"><img loading="lazy" src="${src}" onerror="this.style.display='none'">${ac}${hc}</div>
+      <div class="thumb" onclick="openModal(${i})"><img loading="lazy" src="${src}" onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','<span class=k>${esc(t('img_missing'))}</span>')">${ac}${hc}</div>
       <div class="meta">
         <div class="name" title="${esc(r.file)}">${esc(r.file.split(/[\\/]/).pop())}</div>
         <div class="line"><span class="k">${esc(t('card_char'))}</span><span class="v">${esc(r.top_character||'—')}</span><span class="score">${esc(r.char_score||'')}</span></div>
@@ -567,12 +578,33 @@ function modalStep(d){
   if(next<0||next>=modalList.length){$('modal').classList.remove('show');return;}
   modalIdx=next; renderModal();
 }
-function exportCSV(){
+const SAFE_CSV=/^[A-Za-z0-9_\-\.]+\.csv$/i;
+function saveTargetName(){
+  if(SAFE_CSV.test(lastCSV)) return lastCSV;
+  const base=lastCSV.replace(/\.csv$/i,'').replace(/[^A-Za-z0-9_\-]/g,'_')||'review';
+  return base+'_reviewed.csv';
+}
+function csvText(list){
   const head=[...cols];
   const lines=[head.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')];
-  rows.forEach(r=>lines.push(head.map(c=>'"'+String(r[c]??'').replace(/"/g,'""')+'"').join(',')));
-  fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:lastCSV.replace(/(_reviewed)?\.csv$/i,'')+'_reviewed.csv',text:'\uFEFF'+lines.join('\r\n')})})
-    .then(r=>r.json()).then(d=>alert(t('export_ok',{path:d.path}))).catch(e=>alert(t('export_fail',{err:e})));
+  list.forEach(r=>{
+    const out={...r};
+    if(out.human_rating && out._auto_rating!==undefined) out.rating=out._auto_rating;
+    lines.push(head.map(c=>'"'+String(out[c]??'').replace(/"/g,'""')+'"').join(','));
+  });
+  return lines.join('\r\n');
+}
+function saveCSV(name,list){
+  return fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name,text:'\uFEFF'+csvText(list)})})
+    .then(r=>r.json()).then(d=>{if(d.error)throw new Error(d.error);return d;});
+}
+function exportCSV(){
+  const scope=$('expscope').value, list=scope==='filtered'?shown:rows;
+  const base=lastCSV.replace(/(_reviewed|_archived)?\.csv$/i,'').replace(/[^A-Za-z0-9_\-]/g,'_')||'review';
+  const name=base+'_reviewed.csv';
+  saveCSV(name,list).then(d=>{alert(t('export_ok',{n:list.length,path:d.path}));refreshCSVList();})
+    .catch(e=>alert(t('export_fail',{err:e})));
 }
 let lastCSV='review.csv', lastBatchId='', pollTimer=null;
 function sanitizePart(s){
@@ -597,7 +629,8 @@ function aiPart(r){
 }
 function archivePlan(){
   const inc=$('incun').checked, split=$('splitai').checked, tp=timePart(), plan=[], skip=[];
-  rows.forEach(r=>{
+  const scopeRows=$('archscope').value==='filtered'?shown:rows;
+  scopeRows.forEach(r=>{
     if(!inc && !r.human_status){skip.push(r);return;}
     const old=r.file;
     const parts=[tp, sanitizePart(r.top_character||'unknown'), sanitizePart(groupPart(r))];
@@ -628,11 +661,17 @@ async function doArchive(){
       body:JSON.stringify({batch_id,items:plan.map(x=>({file:x.file,dest:x.dest}))})}).then(r=>r.json());
     if(res.error) throw new Error(res.error);
     const byFrom={}; (res.moved||[]).forEach(m=>byFrom[m.from]=m.to);
-    plan.forEach(x=>{const to=byFrom[x.file]; if(to){x.r.original_file=x.old||x.file; x.r.file=to;}});
+    plan.forEach(x=>{const to=byFrom[x.file]; if(to){x.r.original_file=x.r.original_file||x.old||x.file; x.r.file=to;}});
     if((res.moved||[]).length && !cols.includes('original_file')) cols.push('original_file');
-    if((res.moved||[]).length){lastBatchId=batch_id; $('undarch').disabled=false;}
+    let csvMsg='';
+    if((res.moved||[]).length){
+      lastBatchId=batch_id; $('undarch').disabled=false;
+      const name=saveTargetName();
+      try{await saveCSV(name,rows); lastCSV=name; csvMsg=' '+t('arch_csv_saved',{name}); await refreshCSVList();}
+      catch(err){csvMsg=' '+t('arch_csv_fail',{err});}
+    }
     $('archpanel').classList.remove('show');
-    $('hint').textContent=t('arch_done',{n:res.moved.length,fail:res.errors.length?t('arch_fail_n',{n:res.errors.length}):''});
+    $('hint').textContent=t('arch_done',{n:res.moved.length,fail:res.errors.length?t('arch_fail_n',{n:res.errors.length}):''})+csvMsg;
     refreshRawCount(); render();
   }catch(e){alert(t('arch_fail',{err:e}));}
 }
@@ -645,7 +684,13 @@ async function undoArchive(){
     const byTo={}; (res.restored||[]).forEach(x=>byTo[x.to]=x.from);
     rows.forEach(r=>{if(byTo[r.file]) r.file=byTo[r.file];});
     lastBatchId=''; $('undarch').disabled=true;
-    $('hint').textContent=t('arch_undo_done',{n:res.restored.length,fail:res.errors.length?t('arch_fail_n',{n:res.errors.length}):''});
+    let csvMsg='';
+    if((res.restored||[]).length){
+      const name=saveTargetName();
+      try{await saveCSV(name,rows); lastCSV=name; csvMsg=' '+t('arch_csv_saved',{name}); await refreshCSVList();}
+      catch(err){csvMsg=' '+t('arch_csv_fail',{err});}
+    }
+    $('hint').textContent=t('arch_undo_done',{n:res.restored.length,fail:res.errors.length?t('arch_fail_n',{n:res.errors.length}):''})+csvMsg;
     refreshRawCount(); render();
   }catch(e){alert(t('arch_undo_fail',{err:e}));}
 }
@@ -722,6 +767,9 @@ $('langsel').addEventListener('change',e=>{
 });
 applyI18n();
 fetch('/api/capabilities').then(r=>r.json()).then(applyCaps);
+fetch('/api/archives').then(r=>r.json()).then(d=>{
+  if(d.batches&&d.batches.length){lastBatchId=d.batches[0];$('undarch').disabled=false;}
+}).catch(()=>{});
 $('close').onclick=()=>$('modal').classList.remove('show');
 $('modal').addEventListener('click',e=>{if(e.target===$('modal'))$('modal').classList.remove('show');});
 document.addEventListener('keydown',e=>{
@@ -986,7 +1034,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         if u.path == "/img":
             raw = qs.get("path", [""])[0]
-            path = Path(unquote(raw))
+            path = Path(raw)
             if not path.is_file() or path.suffix.lower() not in IMAGE_EXTS:
                 self.send_bytes(b"not found", code=404)
                 return
@@ -1005,7 +1053,8 @@ class Handler(BaseHTTPRequestHandler):
                         self.send_bytes(b"bad image", code=500)
                         return
                 path = cache
-            self.send_bytes(path.read_bytes(), "image/jpeg" if path.suffix.lower() == ".jpg" else "image/png")
+            ctype = mimetypes.guess_type(str(path))[0] or "application/octet-stream"
+            self.send_bytes(path.read_bytes(), ctype)
             return
         self.send_bytes(b"not found", code=404)
 
