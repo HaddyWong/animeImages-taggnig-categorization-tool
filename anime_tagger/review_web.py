@@ -664,7 +664,7 @@ const I18N={
     ds_del_done:'已删除批次「{name}」的 {n} 条记录（图片保留）',
     ds_export_done:'合并导出完成（{n} 条）：{path}',
     ds_own_protect:'own 批次是本地原始数据：可标记已训练/撤销，但不能删除',
-    export_index:'导出三库索引', index_exported:'三库索引已导出：角色 {c} / 风格 {s} / 姿势 {p}',
+    export_index:'导出三库索引', index_exported:'三库索引已导出（{scope}，基于 {n} 张图片）：角色 {c} / 风格 {s} / 姿势 {p} 个标签',
     hint_db_loaded:'已从数据库载入 {n} 条（未人工复核优先）', hint_csv_imported:'已导入 CSV 到数据库：{name}，共 {n} 条',
     drop:'拖拽 CSV', load_csv:'导入服务器 CSV…', search:'搜索文件名 / 角色 / 标签',
     ast_title:'按自动打标状态筛选', ast_all:'全部自动判定', ast_auto_accept:'自动：通过', ast_review:'自动：待复核', ast_reject:'自动：剔除',
@@ -713,7 +713,7 @@ const I18N={
     side_title:'侧边栏', side_tag:'打标', side_photo:'归档管理', side_exphist:'导出历史', side_audit:'审计日志',
     side_hide_title:'收起侧边栏', side_show_title:'展开侧边栏',
     exp_confirm:'确认导出 CSV：范围「{scope}」，共 {n} 条记录（会写入导出历史）。继续？',
-    exp_confirm_idx:'确认导出三库索引（角色/风格/姿势 CSV，基于 {n} 条记录）。继续？',
+    exp_confirm_idx:'确认导出三库索引（角色/风格/姿势标签频次 CSV）：范围「{scope}」，基于 {n} 张图片统计。导出的是标签种类与出现次数，不是图片明细。继续？',
     exp_confirm_merged:'确认合并导出 {n} 个批次（{names}）为 CSV？',
     prevarch:'预览归档', doarch:'执行归档', undarch:'撤销上次归档', openarch:'打开归档目录', close:'关闭 (Esc)',
     auto_badge_title:'自动打标判定', human_badge_title:'人工复核判定', ai_meta_title:'Danbooru meta 头弱信号：ai-generated / ai-assisted / photo_(medium)',
@@ -766,7 +766,7 @@ const I18N={
     ds_del_done:'Deleted {n} records of batch "{name}" (image files kept)',
     ds_export_done:'Merged export finished ({n} rows): {path}',
     ds_own_protect:'The own batch is original local data: it can be marked trained/untrained, but never deleted',
-    export_index:'Export 3-library index', index_exported:'3-library index exported: character {c} / style {s} / pose {p}',
+    export_index:'Export 3-library index', index_exported:'3-library index exported ({scope}, from {n} images): {c} character / {s} style / {p} pose tags',
     hint_db_loaded:'Loaded {n} rows from database (unreviewed first)', hint_csv_imported:'Imported CSV into database: {name}, {n} rows',
     drop:'Drop CSV', load_csv:'Import server CSV…', search:'Search file / character / tags',
     ast_title:'Filter by auto tagging status', ast_all:'All auto decisions', ast_auto_accept:'Auto: pass', ast_review:'Auto: review', ast_reject:'Auto: reject',
@@ -815,7 +815,7 @@ const I18N={
     side_title:'Sidebar', side_tag:'Tagging', side_photo:'Archive management', side_exphist:'Export history', side_audit:'Audit log',
     side_hide_title:'Collapse sidebar', side_show_title:'Expand sidebar',
     exp_confirm:'Confirm CSV export: scope "{scope}", {n} rows (a history record will be written). Continue?',
-    exp_confirm_idx:'Confirm exporting the 3-library index (character/style/pose CSVs, based on {n} rows). Continue?',
+    exp_confirm_idx:'Confirm exporting the 3-library index (character/style/pose tag-frequency CSVs): scope "{scope}", computed from {n} images. Output is tag counts, not image rows. Continue?',
     exp_confirm_merged:'Confirm merging {n} batches ({names}) into one CSV?',
     prevarch:'Preview archive', doarch:'Run archive', undarch:'Undo last archive', openarch:'Open archive folder', close:'Close (Esc)',
     auto_badge_title:'Auto tagging decision', human_badge_title:'Human review decision', ai_meta_title:'Weak Danbooru meta signal: ai-generated / ai-assisted / photo_(medium)',
@@ -1160,9 +1160,12 @@ function exportCSV(){
     .catch(e=>alert(t('export_fail',{err:e})));
 }
 function exportIndex(){
-  if(!confirm(t('exp_confirm_idx',{n:rows.length})))return;
-  fetch('/api/export_index',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json())
-    .then(d=>{if(d.error)throw new Error(d.error);alert(t('index_exported',{c:d.counts.character,s:d.counts.style,p:d.counts.pose}));})
+  const scope=$('expscope').value, scopeText=scope==='all'?t('exp_all'):t('exp_filtered');
+  const n=scope==='all'?rows.length:tagxShown.length;
+  if(!confirm(t('exp_confirm_idx',{n,scope:scopeText})))return;
+  fetch('/api/export_index',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({scope,ids:scope==='all'?[]:tagxList().map(r=>r.id),filters:tagxFilters()})}).then(r=>r.json())
+    .then(d=>{if(d.error)throw new Error(d.error);alert(t('index_exported',{c:d.counts.character,s:d.counts.style,p:d.counts.pose,n:d.base_rows,scope:d.scope==='all'?t('exp_all'):t('exp_filtered')}));})
     .catch(e=>alert(t('export_fail',{err:e})));
 }
 let lastBatchId='', pollTimer=null;
@@ -2438,10 +2441,24 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/api/export_index":
             try:
+                data = self.read_json() or {}
                 with DB_LOCK:
-                    paths = tagger_db.export_three_library(db(), BASE_DIR / "data" / "index")
-                    lib = tagger_db.three_library(db())
-                self.send_json({"paths": paths, "counts": {k: len(v) for k, v in lib.items()}})
+                    scope = str(data.get("scope") or "all")
+                    ids = data.get("ids") or []
+                    if scope != "all" and ids:
+                        rows = tagger_db.query_images(db(), {"ids": ids})["rows"]
+                        scope_label = "filtered"
+                    else:
+                        rows = None if scope == "all" else tagger_db.query_images(
+                            db(), data.get("filters") or {})["rows"]
+                        scope_label = "all" if scope == "all" else "filtered"
+                    paths = tagger_db.export_three_library(db(), BASE_DIR / "data" / "index", rows=rows)
+                    lib = tagger_db.three_library(db(), rows=rows)
+                    base_rows = len(rows) if rows is not None else db().execute(
+                        "SELECT COUNT(*) FROM images").fetchone()[0]
+                    tagger_db.log_audit(db(), "export_index", scope_label, base_rows)
+                self.send_json({"paths": paths, "counts": {k: len(v) for k, v in lib.items()},
+                                "scope": scope_label, "base_rows": base_rows})
             except Exception as e:
                 self.send_json({"error": str(e)}, code=400)
             return

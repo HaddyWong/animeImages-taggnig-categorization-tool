@@ -905,14 +905,29 @@ def delete_export_record(conn, rec_id):
     return cur.rowcount
 
 
-def three_library(conn):
-    """Build style / character / pose anchor summaries from tags."""
+def three_library(conn, rows=None):
+    """Build style / character / pose anchor summaries from tags.
+
+    rows: optional image rows (e.g. from query_images) restricting the scope.
+    None means the entire library.
+    """
+    if rows is not None:
+        ids = [int(r["id"]) for r in rows]
+        if not ids:
+            return {"character": [], "style": [], "pose": []}
+        id_json = json.dumps(ids)
+        img_scope = " AND id IN (SELECT value FROM json_each(?))"
+        tag_scope = " AND image_id IN (SELECT value FROM json_each(?))"
+        params = (id_json,)
+    else:
+        img_scope, tag_scope, params = "", "", ()
     char = conn.execute(
         "SELECT top_character AS name, COUNT(*) AS n, ROUND(AVG(char_score),3) AS avg_score "
-        "FROM images WHERE top_character!='' GROUP BY top_character ORDER BY n DESC LIMIT 200").fetchall()
+        "FROM images WHERE top_character!=''" + img_scope + " GROUP BY top_character ORDER BY n DESC LIMIT 200",
+        params).fetchall()
     style = conn.execute(
-        "SELECT tag AS name, COUNT(*) AS n FROM image_tags WHERE category IN ('style','copyright') "
-        "GROUP BY tag ORDER BY n DESC LIMIT 200").fetchall()
+        "SELECT tag AS name, COUNT(*) AS n FROM image_tags WHERE category IN ('style','copyright')" + tag_scope +
+        " GROUP BY tag ORDER BY n DESC LIMIT 200", params).fetchall()
     pose_sql = """
         SELECT tag AS name, COUNT(*) AS n FROM image_tags
         WHERE category='general' AND (
@@ -921,9 +936,9 @@ def three_library(conn):
           OR tag LIKE '%looking_at_viewer%' OR tag LIKE '%from_above%' OR tag LIKE '%from_below%'
           OR tag LIKE '%cowboy_shot%' OR tag LIKE '%close-up%' OR tag LIKE '%full_body%'
           OR tag LIKE '%upper_body%' OR tag LIKE '%back%' OR tag LIKE '%leaning%'
-          OR tag LIKE '%spread_legs%' OR tag LIKE '%on_side%' OR tag LIKE '%upside_down%')
+          OR tag LIKE '%spread_legs%' OR tag LIKE '%on_side%' OR tag LIKE '%upside_down%')""" + tag_scope + """
         GROUP BY tag ORDER BY n DESC LIMIT 200"""
-    pose = conn.execute(pose_sql).fetchall()
+    pose = conn.execute(pose_sql, params).fetchall()
     return {
         "character": [dict(r) for r in char],
         "style": [dict(r) for r in style],
@@ -931,10 +946,10 @@ def three_library(conn):
     }
 
 
-def export_three_library(conn, out_dir):
+def export_three_library(conn, out_dir, rows=None):
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
-    lib = three_library(conn)
+    lib = three_library(conn, rows=rows)
     paths = {}
     for name, rows in lib.items():
         p = out / ("index_%s.csv" % name)
