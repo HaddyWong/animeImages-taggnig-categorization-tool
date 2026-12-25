@@ -635,6 +635,11 @@ def row_to_dict(r):
 def query_images(conn, filters=None, limit=0):
     f = filters or {}
     where, params = [], []
+    if f.get("ids"):
+        idlist = [str(x) for x in f["ids"]]
+        if idlist:
+            where.append("id IN (" + ",".join("?" for _ in idlist) + ")")
+            params += idlist
     if f.get("ast"):
         where.append("status=?")
         params.append(f["ast"])
@@ -680,14 +685,17 @@ def query_images(conn, filters=None, limit=0):
         where.append("trained=1")
     elif f.get("trd") == "untrained":
         where.append("trained=0")
-    if f.get("dataset"):
+    if f.get("dataset") or f.get("ds"):
         where.append("dataset=?")
-        params.append(f["dataset"])
+        params.append(f.get("dataset") or f.get("ds"))
     if f.get("q"):
         like = "%" + f["q"].lower() + "%"
         where.append("(lower(file) LIKE ? OR lower(top_character) LIKE ? OR lower(general_tags) LIKE ? "
-                     "OR lower(reasons) LIKE ? OR lower(human_note) LIKE ? OR lower(archive_group) LIKE ?)")
-        params += [like] * 6
+                     "OR lower(copyright_tags) LIKE ? OR lower(reasons) LIKE ? OR lower(human_note) LIKE ? "
+                     "OR lower(archive_group) LIKE ? OR lower(COALESCE(status,'')) LIKE ? "
+                     "OR lower(COALESCE(human_status,'')) LIKE ? "
+                     "OR lower(COALESCE(NULLIF(human_rating,''),rating,'')) LIKE ?)")
+        params += [like] * 10
     sql = "SELECT * FROM images"
     if where:
         sql += " WHERE " + " AND ".join(where)

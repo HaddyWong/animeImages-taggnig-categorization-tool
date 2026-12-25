@@ -265,8 +265,8 @@ body.light #modal{background:rgba(30,44,70,.55)}
 #macts button.sel.ok{background:var(--ok);box-shadow:0 3px 10px rgba(61,219,150,.25)}
 #macts button.sel.reject{background:var(--bad);box-shadow:0 3px 10px rgba(243,119,139,.25)}
 #macts button.sel.review{background:var(--warn);box-shadow:0 3px 10px rgba(243,189,85,.25)}
-#mnav{display:flex;gap:6px;margin-top:8px}
-#mnav button{flex:1;height:28px;font-size:11px;padding:0 3px}
+#mnav,.mnav{display:flex;gap:6px;margin-top:8px}
+#mnav button,.mnav button{flex:1;height:28px;font-size:11px;padding:0 3px}
 #close{position:absolute;top:16px;right:16px;z-index:2;border-radius:999px;padding:0 14px;background:rgba(20,26,38,.82);color:#fff;border-color:rgba(255,255,255,.16);backdrop-filter:blur(8px)}
 body.light #close{background:rgba(255,255,255,.92);color:var(--fg);border-color:var(--border)}
 
@@ -287,6 +287,33 @@ body.light #close{background:rgba(255,255,255,.92);color:var(--fg);border-color:
   #sidewrap{width:58px!important;min-width:58px!important;max-width:58px!important}
   .titlesub,#minfo{display:none}
 }
+/* ---------- gallery heads & compact tiles (both pages show photos) ---------- */
+.gallery-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 24px 0;padding:9px 14px;background:var(--panel-2);border:1px solid var(--border-soft);border-radius:var(--r)}
+.gallery-head .bar-label{flex:none}
+.gallery-head .k{font-size:11.5px}
+.gallery-head .grow{margin-left:auto}
+.k.tip{color:var(--faint)}
+.seg-toggle{display:inline-flex;gap:3px;padding:3px;background:var(--card);border:1px solid var(--border-soft);border-radius:9px}
+.seg-toggle button{height:26px;padding:0 12px;border:0;background:transparent;color:var(--muted);font-size:12px;font-weight:600;border-radius:7px}
+.seg-toggle button:hover{color:var(--fg);border-color:transparent}
+.seg-toggle button.on{background:var(--grad);color:#fff;box-shadow:0 2px 8px rgba(113,137,255,.28)}
+.gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(174px,1fr));gap:14px;padding:16px 24px 60px;align-items:start}
+.tile{background:var(--card);border:1px solid var(--border-soft);border-radius:12px;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,.12);transition:transform .16s,border-color .16s,box-shadow .16s}
+.tile:hover{transform:translateY(-2px);border-color:var(--border);box-shadow:var(--shadow)}
+.tile .thumb{height:190px;min-height:190px;padding:5px}
+.tile .badge{top:7px;left:7px;font-size:10px;padding:2px 7px}
+.tile .badge.human{right:7px}
+.tmeta{padding:8px 10px 10px;display:flex;flex-direction:column;gap:3px}
+.tmeta .name{font-size:10.5px}
+.tline{display:flex;gap:6px;align-items:baseline;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tline b{color:var(--fg);font-size:12px}
+.chiprow{display:flex;gap:6px;flex-wrap:wrap;flex-basis:100%;align-items:center}
+.fchip{height:24px;padding:0 9px;font-size:11px;border-radius:999px;background:var(--card-hi);border-color:var(--border-soft);color:var(--muted)}
+.fchip:hover{color:var(--accent);border-color:var(--accent)}
+.fchip.none{border-style:dashed;background:transparent}
+.chipkey{font-weight:700;color:var(--accent);margin-right:5px}
+@media(max-width:1100px){.gallery-head{margin-left:16px;margin-right:16px}.gallery{padding:16px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
+
 @media(prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}
 }
@@ -456,16 +483,28 @@ body.light #close{background:rgba(255,255,255,.92);color:var(--fg);border-color:
     <button id="openarch" data-i18n="openarch">打开归档目录</button>
   </div>
   <div id="archpanel" class="panelbox"></div>
+  <div class="gallery-head">
+    <span class="bar-label" data-i18n="gx_gallery">照片预览</span>
+    <span class="k" id="photoheadstat"></span>
+    <span class="grow"></span>
+    <span class="k tip" data-i18n="gx_tip">两个页面共用同一份数据，筛选条件在此页设置</span>
+  </div>
   <div id="grid"></div>
 </div>
 <div id="view-tagx" class="view">
   <div class="bar">
+    <span class="bar-label" data-i18n="gx_in">入库 / 打标</span>
     <span class="k"><span data-i18n="raw_before">raw 待处理</span> <b id="rawcount">0</b> <span data-i18n="raw_after">张</span></span>
     <button id="tagraw" class="primary" data-i18n="tagraw">打标 raw 并载入</button>
     <label class="k" id="gpulabel" style="display:none"><input type="checkbox" id="usegpu" checked> <span id="gpuname" data-i18n="gpu_accel">GPU 加速</span></label>
     <span class="k" id="tagstatus"></span>
     <button id="redetect" data-i18n-title="redetect_title" data-i18n="redetect">重检测 GPU</button>
     <span class="bar-sep"></span>
+    <button id="impdata" data-i18n="impdata">导入外部数据</button>
+    <button id="dspanel" data-i18n="dspanel">批次管理</button>
+  </div>
+  <div class="bar">
+    <span class="bar-label" data-i18n="gx_out">出库 / 导出</span>
     <select id="expscope" data-i18n-title="exp_scope_title">
       <option value="filtered" data-i18n="exp_filtered">导出当前筛选</option>
       <option value="all" data-i18n="exp_all">导出全部记录</option>
@@ -473,11 +512,20 @@ body.light #close{background:rgba(255,255,255,.92);color:var(--fg);border-color:
     <button id="export" class="primary" data-i18n="export">导出复核 CSV</button>
     <button id="exportindex" data-i18n="export_index">导出三库索引</button>
     <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
-    <span class="bar-sep"></span>
-    <button id="impdata" data-i18n="impdata">导入外部数据</button>
-    <button id="dspanel" data-i18n="dspanel">批次管理</button>
   </div>
   <div id="tagxpanel" class="panelbox"></div>
+  <div class="gallery-head">
+    <span class="bar-label" data-i18n="gx_gallery">照片预览</span>
+    <div class="seg-toggle">
+      <button id="gxraw" data-i18n="gx_raw">待打标 raw</button>
+      <button id="gxexport" data-i18n="gx_export">导出范围预览</button>
+    </div>
+    <span class="k" id="tagxhint"></span>
+    <span class="grow"></span>
+    <button id="gophoto" data-i18n="gx_gophoto">去相册管理筛选</button>
+    <div class="chiprow" id="filterchips"></div>
+  </div>
+  <div id="tagxgrid" class="gallery"></div>
 </div>
 <div id="view-hist" class="view">
   <div class="bar">
@@ -558,6 +606,12 @@ const I18N={
     col_time:'时间', col_file:'文件', col_scope:'范围', col_rows:'行数', col_acts:'操作', col_action:'操作', col_detail:'详情',
     tidy:'隐藏工具栏', tidy_show:'显示工具栏', tidy_title:'折叠/展开筛选与批量工具栏，只保留顶部常用按钮',
     adv_more:'更多工具', adv_less:'收起工具', adv_title:'展开/收起批量与归档工具',
+    gx_in:'入库 / 打标', gx_out:'出库 / 导出', gx_gallery:'照片预览', gx_raw:'待打标 raw', gx_export:'导出范围预览',
+    gx_raw_hint:'raw 目录等待打标：{n} 张（最多预览 200 张）', gx_export_hint:'即将导出：{n} 张 · {scope}',
+    gx_photo_hint:'当前筛选 {n} 张 · 点图片进入逐张复核', gx_gophoto:'去相册管理筛选',
+    gx_empty_raw:'raw 目录暂无待打标图片', gx_empty_export:'当前导出范围没有图片',
+    gx_untagged:'未打标', gx_tip:'两个页面共用同一份数据，筛选条件在此页设置',
+    gx_filters:'生效筛选', gx_nofilter:'未设置筛选条件（全部记录）',
     nav_photo:'相册管理', nav_tagx:'打标导出', nav_hist:'历史管理', nav_audit:'审计日志',
     side_title:'导航', side_icons:'切换 详细/仅图标 模式', refresh:'刷新', hist_count:'共 {n} 条',
     side_title:'侧边栏', side_tag:'打标', side_photo:'照片管理', side_exphist:'导出历史', side_audit:'审计日志',
@@ -646,6 +700,12 @@ const I18N={
     col_time:'Time', col_file:'File', col_scope:'Scope', col_rows:'Rows', col_acts:'Actions', col_action:'Action', col_detail:'Detail',
     tidy:'Hide toolbars', tidy_show:'Show toolbars', tidy_title:'Collapse/expand the filter and bulk toolbars, keeping only the top bar',
     adv_more:'More tools', adv_less:'Hide tools', adv_title:'Expand/collapse bulk and archive tools',
+    gx_in:'Ingest / Tagging', gx_out:'Output / Export', gx_gallery:'Photo preview', gx_raw:'Raw queue', gx_export:'Export scope',
+    gx_raw_hint:'{n} raw images waiting for tagging (preview capped at 200)', gx_export_hint:'Ready to export: {n} · {scope}',
+    gx_photo_hint:'{n} in current filter · click a photo to review', gx_gophoto:'Filter in Photo management',
+    gx_empty_raw:'No images waiting in the raw folder', gx_empty_export:'No images in the current export scope',
+    gx_untagged:'Untagged', gx_tip:'Both pages share one dataset; filters are set on this page',
+    gx_filters:'Active filters', gx_nofilter:'No active filters (all records)',
     nav_photo:'Photo management', nav_tagx:'Tagging & export', nav_hist:'History', nav_audit:'Audit log',
     side_title:'Navigation', side_icons:'Toggle detail / icon-only mode', refresh:'Refresh', hist_count:'{n} records',
     side_title:'Sidebar', side_tag:'Tagging', side_photo:'Photo management', side_exphist:'Export history', side_audit:'Audit log',
@@ -821,6 +881,8 @@ function filtered(){
 function statusOf(r){return r.human_status || r.status || '';}
 function render(){
   shown=filtered();
+  renderGalleryHead();
+  if(curView==='tagx'&&tagxSrc==='export')renderTagxGrid();
   const a={ok:0,review:0,reject:0}, h={ok:0,review:0,reject:0,none:0}, j={}, ai={};
   rows.forEach(r=>{
     const s=r.status||'';
@@ -919,8 +981,8 @@ async function undo(){
     await refreshFromDB(t('hint_undo',{n:d.undone}));
   }catch(e){alert(String(e));}
 }
-function openModal(i){
-  modalList=shown.slice(); modalIdx=i;
+function openModal(i,list){
+  modalList=(list==='rows'?rows:shown).slice(); modalIdx=i;
   renderModal();
   $('modal').classList.add('show');
 }
@@ -980,14 +1042,15 @@ function modalRating(val){
 function modalStep(d){
   const next=modalIdx+d;
   if(next<0||next>=modalList.length){$('modal').classList.remove('show');return;}
-  modalIdx=next; renderModal();
+  modalIdx=next;
+  if(modalList[modalIdx]&&modalList[modalIdx].__raw)renderModalRaw(); else renderModal();
 }
 function exportCSV(){
   const scope=$('expscope').value, name='reviewed_'+timePart()+'.csv';
   const n=scope==='all'?rows.length:shown.length;
   if(!confirm(t('exp_confirm',{n,scope:scope==='all'?t('exp_all'):t('exp_filtered')})))return;
   fetch('/api/export_csv',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({name,scope,filters:currentFilters()})}).then(r=>r.json())
+    body:JSON.stringify({name,scope,ids:scope==='all'?[]:shown.map(r=>r.id),filters:currentFilters()})}).then(r=>r.json())
     .then(d=>{if(d.error)throw new Error(d.error);alert(t('export_ok',{n:d.count,path:d.path}));refreshCSVList();})
     .catch(e=>alert(t('export_fail',{err:e})));
 }
@@ -1084,7 +1147,7 @@ async function undoArchive(){
   }catch(e){alert(t('arch_undo_fail',{err:e}));}
 }
 async function refreshRawCount(){
-  try{const d=await fetch('/api/raw').then(r=>r.json());$('rawcount').textContent=d.count;}catch(e){}
+  try{return await loadRawFiles();}catch(e){}
 }
 async function refreshCSVList(){
   const list=await fetch('/api/csvs').then(r=>r.json()), s=$('servercsvs');
@@ -1107,7 +1170,8 @@ async function tagRaw(){
           clearInterval(pollTimer); pollTimer=null; $('tagraw').disabled=false;
           if(st.error){$('tagstatus').textContent=t('tag_failed',{err:st.error});alert(t('tag_failed',{err:st.error}));return;}
           $('tagstatus').textContent=t('tag_done',{name:st.out});
-          refreshRawCount(); await refreshCSVList(); await refreshFromDB();
+          await loadRawFiles(); await refreshCSVList(); await refreshFromDB();
+          if(curView==='tagx')setTagxSrc('export');
         }
       }catch(e){clearInterval(pollTimer);pollTimer=null;$('tagraw').disabled=false;}
     },1500);
@@ -1142,6 +1206,8 @@ function showView(name){
   document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));
   document.querySelectorAll('.navitem').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
   $('viewtitle').textContent=t(VIEW_TITLES[name]);
+  if(name==='tagx'){if(!rawFiles.length)loadRawFiles().catch(()=>{});renderGalleryHead();renderTagxGrid();}
+  if(name==='photo')renderGalleryHead();
 }
 document.querySelectorAll('.navitem').forEach(n=>n.onclick=()=>{
   showView(n.dataset.view);
@@ -1358,6 +1424,7 @@ $('langsel').addEventListener('change',e=>{
   LANG=e.target.value;
   try{localStorage.setItem('tagger_lang',LANG);}catch(err){}
   applyI18n(); refreshCSVList(); if(lastCaps) applyCaps(lastCaps); render();
+  if(curView==='tagx')renderTagxGrid();
   showView(curView);
   if($('modal').classList.contains('show'))renderModal();
 });
@@ -1374,6 +1441,11 @@ document.addEventListener('keydown',e=>{
     $('modal').classList.remove('show');return;
   }
   if($('modal').classList.contains('show')){
+    if(modalList[modalIdx]&&modalList[modalIdx].__raw){
+      if(e.key==='ArrowRight'){e.preventDefault();modalStep(1);}
+      else if(e.key==='ArrowLeft'){e.preventDefault();modalStep(-1);}
+      return;
+    }
     const k=e.key.toLowerCase();
     if(k==='a'||k==='1'){e.preventDefault();modalMark('pass');}
     else if(k==='d'||k==='3'){e.preventDefault();modalMark('reject');}
@@ -1390,6 +1462,99 @@ refreshCSVList();
 fetch('/api/history').then(r=>r.json()).then(d=>{
   if(d.batches&&d.batches.length){lastStateBatch=d.batches[0].batch_id;$('bundo').disabled=false;}
 }).catch(()=>{});
+
+/* ---- page split: Photo management = in-library review, Tagging & export = ingest/output ---- */
+let rawFiles=[], tagxSrc='raw';
+try{if(localStorage.getItem('tagx_src')==='export')tagxSrc='export';}catch(e){}
+function exportScopeRows(){return $('expscope')&&$('expscope').value==='all'?rows:shown;}
+function exportScopeKey(){return $('expscope')&&$('expscope').value==='all'?'rows':'shown';}
+function setTagxSrc(v){
+  tagxSrc=v==='export'?'export':'raw';
+  try{localStorage.setItem('tagx_src',tagxSrc);}catch(e){}
+  renderGalleryHead(); renderTagxGrid();
+}
+async function loadRawFiles(){
+  const d=await fetch('/api/raw').then(r=>r.json());
+  rawFiles=d.paths||(d.files||[]).map(n=>d.dir+'\\'+n);
+  if($('rawcount'))$('rawcount').textContent=d.count;
+  if(curView==='tagx'&&tagxSrc==='raw')renderTagxGrid();
+  renderGalleryHead();
+  return d;
+}
+const FILTER_CONTROLS=['ast','hst','rst','jst','aist','arc','trd','dssel','q','tcmin','tcmax','dfrom','dto'];
+function gotoFilter(id){
+  showView('photo');
+  if(document.body.classList.contains('tidy'))$('tidy').click();
+  const el=$(id);
+  if(el){try{el.focus();el.scrollIntoView({block:'center'});}catch(e){}}
+}
+function renderFilterChips(){
+  const box=$('filterchips'); if(!box)return;
+  if(tagxSrc!=='export'||$('expscope').value==='all'){box.innerHTML='';box.style.display='none';return;}
+  box.style.display='flex';
+  const chips=[];
+  FILTER_CONTROLS.forEach(id=>{
+    const el=$(id); if(!el)return;
+    const v=String(el.value||'').trim(); if(!v)return;
+    const label=el.tagName==='SELECT'&&el.selectedOptions[0]?el.selectedOptions[0].textContent:v;
+    chips.push('<button class="fchip" onclick="gotoFilter(\''+id+'\')" title="'+esc(t('gx_filters'))+'">'+esc(label)+'</button>');
+  });
+  if(!chips.length)chips.push('<button class="fchip none" onclick="gotoFilter(\'q\')">'+esc(t('gx_nofilter'))+'</button>');
+  box.innerHTML='<span class="k">'+esc(t('gx_filters'))+(LANG==='zh'?'：':': ')+'</span>'+chips.join('');
+}
+function renderGalleryHead(){
+  const ph=$('photoheadstat');
+  if(ph)ph.textContent=t('gx_photo_hint',{n:shown.length});
+  const hint=$('tagxhint'), br=$('gxraw'), be=$('gxexport');
+  if(!hint||!br||!be)return;
+  br.classList.toggle('on',tagxSrc==='raw'); be.classList.toggle('on',tagxSrc==='export');
+  hint.textContent=tagxSrc==='raw'
+    ?t('gx_raw_hint',{n:rawFiles.length})
+    :t('gx_export_hint',{n:exportScopeRows().length,scope:$('expscope').value==='all'?t('exp_all'):t('exp_filtered')});
+  $('gophoto').style.display=tagxSrc==='export'?'':'none';
+  renderFilterChips();
+}
+function tileImg(p){return '/img?path='+encodeURIComponent(p)+'&thumb=1';}
+function renderTagxGrid(){
+  const g=$('tagxgrid'); if(!g)return;
+  const miss='<span class="k">'+esc(t('img_missing'))+'</span>';
+  if(tagxSrc==='raw'){
+    if(!rawFiles.length){g.innerHTML='<div class="empty">'+esc(t('gx_empty_raw'))+'</div>';return;}
+    g.innerHTML=rawFiles.map((p,i)=>`<div class="tile">
+      <div class="thumb" onclick="openModalRaw(${i})"><img loading="lazy" src="${tileImg(p)}" onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','${miss}')"><span class="badge review">${esc(t('gx_untagged'))}</span></div>
+      <div class="tmeta"><div class="name" title="${esc(p)}">${esc(p.split(/[\\/]/).pop())}</div><div class="tline">${esc(t('gx_raw'))} · ${esc(t('gx_untagged'))}</div></div>
+    </div>`).join('');
+  }else{
+    const list=exportScopeRows(), kind=exportScopeKey();
+    if(!list.length){g.innerHTML='<div class="empty">'+esc(t('gx_empty_export'))+'</div>';return;}
+    g.innerHTML=list.map((r,i)=>{
+      const hc=r.human_status?`<span class="badge human ${humanCls(r.human_status)}">${esc(t(HUMAN_KEY[r.human_status]||r.human_status))}</span>`:'';
+      return `<div class="tile">
+      <div class="thumb" onclick="openModal(${i},'${kind}')"><img loading="lazy" src="${tileImg(r.file)}" onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','${miss}')"><span class="badge">${esc(r.rating||'—')}</span>${hc}</div>
+      <div class="tmeta"><div class="name" title="${esc(r.file)}">${esc(r.file.split(/[\\/]/).pop())}</div><div class="tline"><b>${esc(r.top_character||'—')}</b> · ${esc(r.rating||'—')}</div></div>
+    </div>`;
+    }).join('');
+  }
+}
+function openModalRaw(i){
+  modalList=rawFiles.map(p=>({file:p,__raw:true}));
+  modalIdx=i; renderModalRaw(); $('modal').classList.add('show');
+}
+function renderModalRaw(){
+  const r=modalList[modalIdx]; if(!r||!r.__raw)return;
+  $('mimg').src='/img?path='+encodeURIComponent(r.file);
+  $('mscroll').innerHTML='<h2>'+esc(r.file.split(/[\\/]/).pop())+'</h2><table>'+
+    '<tr><td>'+esc(t('gx_raw'))+'</td><td>'+esc(t('gx_untagged'))+'</td></tr>'+
+    '<tr><td>path</td><td>'+esc(r.file)+'</td></tr></table>';
+  $('mfoot').innerHTML='<div class="mnav"><button onclick="modalStep(-1)">'+esc(t('modal_prev'))+'</button>'+
+    '<span class="k" style="align-self:center">'+(modalIdx+1)+' / '+modalList.length+'</span>'+
+    '<button onclick="modalStep(1)">'+esc(t('modal_next'))+'</button></div>';
+}
+$('gxraw').onclick=()=>setTagxSrc('raw');
+$('gxexport').onclick=()=>setTagxSrc('export');
+$('gophoto').onclick=()=>{showView('photo');if(document.body.classList.contains('tidy'))$('tidy').click();$('q').focus();};
+$('expscope').addEventListener('change',()=>{renderGalleryHead();if(tagxSrc==='export')renderTagxGrid();});
+loadRawFiles().catch(()=>{});
 
 /* ---- visual polish: light/dark theme (persisted, no i18n keys touched) ---- */
 (function(){
@@ -1679,8 +1844,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"batches": [dict(r) for r in rows]})
             return
         if u.path == "/api/raw":
-            self.send_json({"dir": str(RAW_DIR), "count": len(raw_images()),
-                            "files": [p.name for p in raw_images()[:200]]})
+            imgs = raw_images()
+            self.send_json({"dir": str(RAW_DIR), "count": len(imgs),
+                            "files": [p.name for p in imgs[:200]],
+                            "paths": [str(p) for p in imgs[:200]]})
             return
         if u.path == "/api/tag_status":
             self.send_json({"running": TAG_STATE["running"], "lines": TAG_STATE["lines"][-15:],
@@ -1973,7 +2140,11 @@ class Handler(BaseHTTPRequestHandler):
                         scope_label = "datasets:" + ",".join(str(n) for n in names)
                     else:
                         scope = data.get("scope", "filtered")
-                        rows = tagger_db.query_images(db(), None if scope == "all" else (data.get("filters") or {}))["rows"]
+                        ids = data.get("ids") or []
+                        if scope != "all" and ids:
+                            rows = tagger_db.query_images(db(), {"ids": ids})["rows"]
+                        else:
+                            rows = tagger_db.query_images(db(), None if scope == "all" else (data.get("filters") or {}))["rows"]
                         scope_label = str(scope)
                     p = tagger_db.export_csv(db(), TAG_DIR / name, rows=rows)
                     tagger_db.add_export_record(db(), name, scope=scope_label,

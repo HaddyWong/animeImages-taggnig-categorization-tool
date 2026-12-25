@@ -349,6 +349,20 @@ The right side of the **Tagging & export** toolbar offers **Import external data
 - **Training exclusion**: once a batch is marked trained, set the toolbar filter **Training status: Untrained** to exclude it from the working set; export, archiving and bulk actions all follow the current filter, so the same data is never trained on twice.
 - **Merged export**: tick batches in the batch manager (`own` is checked by default) → **Export checked batches merged** to combine your images with external batches into one CSV (two new columns `dataset` and `trained`; older CSVs without these columns import as `own` / untrained, fully backward compatible).
 
+### Page responsibilities (both pages show photos)
+
+The two pages are split by image lifecycle so filters and marking actions no longer overlap:
+
+| Page | Data | Owns | Photo wall |
+|---|---|---|---|
+| Photo management | Images already in the library (SQLite / CSV) | Filters, human decisions & rating overrides, bulk marking, archive / undo, per-image review dialog | Full cards (current filter), with marking actions on the cards |
+| Tagging & export | Pre-ingest raw queue + outgoing export scope | Raw tagging / GPU, external import, batch manager & training marks, CSV / 3-library export | Compact tiles, switchable between **Raw queue** and **Export scope** |
+
+- **One filter state only**: the controls live on Photo management. Tagging & export shows the active conditions as **Active filters** chips; clicking a chip jumps back to the matching control instead of duplicating a second filter state.
+- **What you see is what you export**: "Current filter only" passes the exact image ids shown on the page to the server, instead of re-implementing the filter once in JS and once in SQL. Batch filters, IP/status search, AI signals and rating verdicts can no longer disagree between the page and the CSV. The **Export scope** wall mirrors the export exactly.
+- **Marking has one entry point per scope**: image-level human decisions / rating overrides live on Photo management (including dialog shortcuts); batch-level training marks live in the Tagging & export batch manager. Both walls share the same `rows`, so any change refreshes both.
+- **Closed loop**: after raw tagging finishes the wall switches to **Export scope** so the newly ingested photos are visible immediately; **Filter in Photo management** jumps back to review.
+
 The database schema is upgraded to v2: a new `datasets` table plus `images.dataset` / `images.trained` columns. Existing databases migrate automatically on first connect; all pre-existing rows land in the `own` batch as untrained.
 
 ### Rolling back incompletely tagged archived images to `raw`
