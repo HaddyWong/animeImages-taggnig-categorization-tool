@@ -327,6 +327,17 @@ python\python.exe backfill_from_archive.py --csv "data\tagged\all_archived.csv"
 
 `backfill_from_archive.py` reads `<time>\<character>\<group>[/<ai_group>]\<file>` to restore `human_status` (通过/待定/剔除 → pass/review/reject), carries over `human_rating` and `human_note` from older CSVs via `_archive_log.jsonl`, and appends `archive_group`. It is idempotent and backs up the original CSV once to `data\review\<stem>_pre_backfill.csv`.
 
+### External data import and training-version management
+
+The right side of the fourth toolbar offers **Import external data** and **Batch manager**, so someone else's tagged dataset can be merged into your library with training provenance:
+
+- **Import external data**: enter an image folder path (optionally a tagging CSV). Images are **copied** into `data\library\<batch>\` (originals untouched) and recorded under the batch name. Two CSV formats are supported: this tool's 28-column format (lossless), or Danbooru-style `file, tags[, rating]` (tags split on comma/semicolon, rating mapped to s/q/e). Images not covered by the CSV are still imported bare for later tagging.
+- **Batch manager**: each batch shows source, image count, trained count and train status, with actions **Mark trained / Unmark / Delete records**. Deleting removes only the batch's database records — image files and CSVs on disk are kept. The `own` batch (original local data) cannot be deleted.
+- **Training exclusion**: once a batch is marked trained, set the toolbar filter **Training status: Untrained** to exclude it from the working set; export, archiving and bulk actions all follow the current filter, so the same data is never trained on twice.
+- **Merged export**: tick batches in the batch manager (`own` is checked by default) → **Export checked batches merged** to combine your images with external batches into one CSV (two new columns `dataset` and `trained`; older CSVs without these columns import as `own` / untrained, fully backward compatible).
+
+The database schema is upgraded to v2: a new `datasets` table plus `images.dataset` / `images.trained` columns. Existing databases migrate automatically on first connect; all pre-existing rows land in the `own` batch as untrained.
+
 ### Rolling back incompletely tagged archived images to `raw`
 
 Images already auto-accepted (`status=auto_accept`) do not need re-tagging. To pull only the remaining ones back for manual work, double-click `rollback_to_raw.bat` (Chinese: `回退待复核到raw.bat`), or run:

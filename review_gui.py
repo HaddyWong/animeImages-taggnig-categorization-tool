@@ -201,6 +201,14 @@ input[type=text]{min-width:170px;cursor:text}
       <option value="unarchived" data-i18n="arc_unarchived">未归档</option>
       <option value="archived" data-i18n="arc_archived">已归档</option>
     </select>
+    <select id="trd" data-i18n-title="trd_title">
+      <option value="" data-i18n="trd_all">全部训练状态</option>
+      <option value="untrained" data-i18n="trd_untrained">未训练</option>
+      <option value="trained" data-i18n="trd_trained">已训练</option>
+    </select>
+    <select id="dssel" data-i18n-title="ds_title">
+      <option value="" data-i18n="ds_all">全部批次</option>
+    </select>
     <select id="expscope" data-i18n-title="exp_scope_title">
       <option value="filtered" data-i18n="exp_filtered">导出当前筛选</option>
       <option value="all" data-i18n="exp_all">导出全部记录</option>
@@ -253,6 +261,9 @@ input[type=text]{min-width:170px;cursor:text}
     <button id="doarch" class="primary" data-i18n="doarch">执行归档</button>
     <button id="undarch" disabled data-i18n="undarch">撤销上次归档</button>
     <button id="openarch" data-i18n="openarch">打开归档目录</button>
+    <span class="bar-sep"></span>
+    <button id="impdata" data-i18n="impdata">导入外部数据</button>
+    <button id="dspanel" data-i18n="dspanel">批次管理</button>
   </div>
 </header>
 <div id="archpanel"></div>
@@ -270,6 +281,25 @@ const I18N={
     title:'二次元数据集人工复核台', dbstat:'数据库 <b>{total}</b> 张 · 未归档 <b>{unarchived}</b> · 未人工复核 <b>{human_none}</b>',
     filter_label:'筛选', bulk_label:'批量', flow_label:'流程',
     arc_title:'按归档状态筛选', arc_all:'全部归档状态', arc_unarchived:'未归档', arc_archived:'已归档',
+    trd_title:'按训练状态筛选', trd_all:'全部训练状态', trd_untrained:'未训练', trd_trained:'已训练',
+    ds_title:'按数据批次筛选', ds_all:'全部批次',
+    impdata:'导入外部数据', dspanel:'批次管理',
+    imp_h3:'导入外部数据（图片复制进 data\\library\\<批次名>，不改动原文件）',
+    imp_src:'图片来源文件夹', imp_csv:'打标 CSV（可选）', imp_csv_ph:'留空则只导入图片，稍后打标',
+    imp_copy:'复制进库', imp_name:'批次名', imp_scan:'扫描预览', imp_apply:'确认导入',
+    imp_stat_scan:'扫描中…', imp_stat_run:'导入中…',
+    imp_preview:'图片 {n} 张 · 库内 CSV {c} 个 · 格式 {fmt}',
+    imp_done:'导入完成：图片 {images} 张（复制 {copied}）· 入库 {rows} 条（带标签 {with_tags}）· 位置 {library}',
+    imp_bad_src:'请先填写图片来源文件夹', imp_bad_name:'批次名只能包含中英文、数字、空格与 - _ . ( ) [ ] { }',
+    ds_h3:'数据批次管理（「已训练」的批次可在筛选中剔除，不影响训练流水线取数）',
+    ds_col_name:'批次', ds_col_source:'来源', ds_col_images:'图片', ds_col_trained:'已训练',
+    ds_col_status:'训练状态', ds_col_note:'备注', ds_col_acts:'操作',
+    ds_mark:'标记已训练', ds_unmark:'撤销标记', ds_delete:'删除记录',
+    ds_export:'合并导出勾选批次（含 own）', ds_delete_confirm:'确定删除批次「{name}」的数据库记录？\n磁盘图片与打标 CSV 都保留，仅移除库内该批记录，不可撤销。',
+    ds_mark_done:'已把批次「{name}」标记为已训练（{n} 条）', ds_unmark_done:'已撤销批次「{name}」的训练标记（{n} 条）',
+    ds_del_done:'已删除批次「{name}」的 {n} 条记录（图片保留）',
+    ds_export_done:'合并导出完成（{n} 条）：{path}',
+    ds_own_protect:'own 批次是本地原始数据，不能删除；训练标记请用筛选后的一键操作',
     export_index:'导出三库索引', index_exported:'三库索引已导出：角色 {c} / 风格 {s} / 姿势 {p}',
     hint_db_loaded:'已从数据库载入 {n} 条（未人工复核优先）', hint_csv_imported:'已导入 CSV 到数据库：{name}，共 {n} 条',
     drop:'或拖拽 CSV 到此处', load_csv:'导入服务器 CSV…', search:'搜索文件名 / 角色 / 标签',
@@ -318,6 +348,25 @@ const I18N={
     title:'Anime Dataset Review Workbench', dbstat:'DB <b>{total}</b> · unarchived <b>{unarchived}</b> · unreviewed <b>{human_none}</b>',
     filter_label:'Filter', bulk_label:'Bulk', flow_label:'Flow',
     arc_title:'Filter by archive status', arc_all:'All archive states', arc_unarchived:'Unarchived', arc_archived:'Archived',
+    trd_title:'Filter by training status', trd_all:'All training states', trd_untrained:'Untrained', trd_trained:'Trained',
+    ds_title:'Filter by dataset batch', ds_all:'All batches',
+    impdata:'Import external data', dspanel:'Batch manager',
+    imp_h3:'Import external data (images are copied into data\\library\\<batch>; originals untouched)',
+    imp_src:'Image source folder', imp_csv:'Tagging CSV (optional)', imp_csv_ph:'Leave empty to import images only, tag later',
+    imp_copy:'Copy into library', imp_name:'Batch name', imp_scan:'Scan preview', imp_apply:'Import now',
+    imp_stat_scan:'Scanning…', imp_stat_run:'Importing…',
+    imp_preview:'{n} images · {c} CSV files in folder · format {fmt}',
+    imp_done:'Imported: {images} images ({copied} copied) · {rows} rows in DB ({with_tags} with tags) · at {library}',
+    imp_bad_src:'Enter the image source folder first', imp_bad_name:'Batch name allows letters, digits, spaces and - _ . ( ) [ ] { }',
+    ds_h3:'Dataset batches (marking a batch as "trained" lets filters exclude it, without touching training data)',
+    ds_col_name:'Batch', ds_col_source:'Source', ds_col_images:'Images', ds_col_trained:'Trained',
+    ds_col_status:'Train status', ds_col_note:'Note', ds_col_acts:'Actions',
+    ds_mark:'Mark trained', ds_unmark:'Unmark', ds_delete:'Delete records',
+    ds_export:'Export checked batches merged (incl. own)', ds_delete_confirm:'Delete DB records of batch "{name}"?\nImage files and CSVs on disk are kept; only this batch\'s records are removed. Cannot be undone.',
+    ds_mark_done:'Batch "{name}" marked as trained ({n} rows)', ds_unmark_done:'Training mark removed from "{name}" ({n} rows)',
+    ds_del_done:'Deleted {n} records of batch "{name}" (image files kept)',
+    ds_export_done:'Merged export finished ({n} rows): {path}',
+    ds_own_protect:'The own batch is original local data and cannot be deleted; use filters + bulk actions to mark training',
     export_index:'Export 3-library index', index_exported:'3-library index exported: character {c} / style {s} / pose {p}',
     hint_db_loaded:'Loaded {n} rows from database (unreviewed first)', hint_csv_imported:'Imported CSV into database: {name}, {n} rows',
     drop:'or drag a CSV here', load_csv:'Import server CSV…', search:'Search file / character / tags',
@@ -428,7 +477,8 @@ function parseCSV(text){
 }
 function currentFilters(){
   return {ast:$('ast').value, hst:$('hst').value, rst:$('rst').value, jst:$('jst').value,
-          aist:$('aist').value, arc:$('arc').value, q:$('q').value.trim()};
+          aist:$('aist').value, arc:$('arc').value, trd:$('trd').value, ds:$('dssel').value,
+          q:$('q').value.trim()};
 }
 function sortRows(){
   rows.sort((a,b)=>{
@@ -481,6 +531,9 @@ function filtered(){
     if(f.aist && aiInfo(r).sig!==f.aist) return false;
     if(f.arc==='unarchived' && +r.archived) return false;
     if(f.arc==='archived' && !+r.archived) return false;
+    if(f.trd==='trained' && !+r.trained) return false;
+    if(f.trd==='untrained' && +r.trained) return false;
+    if(f.ds && (r.dataset||'own')!==f.ds) return false;
     if(q){
       const hay=(r.file+' '+r.top_character+' '+r.general_tags+' '+r.copyright_tags+' '+r.reasons+' '+r.human_note+' '+(r.status||'')+' '+(r.human_status||'')+' '+(r.rating||'')+' '+(r.archive_group||'')).toLowerCase();
       if(!hay.includes(q)) return false;
@@ -767,7 +820,7 @@ drop.addEventListener('click',()=>$('file').click());
 document.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
 document.addEventListener('dragleave',()=>drop.classList.remove('over'));
 document.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&f.name.toLowerCase().endsWith('.csv')){f.text().then(txt=>importCSVToDB(f.name,txt));}});
-['q','ast','hst','rst','jst','aist','arc'].forEach(id=>$(id).addEventListener('input',render));
+['q','ast','hst','rst','jst','aist','arc','trd','dssel'].forEach(id=>$(id).addEventListener('input',render));
 $('ba').onclick=()=>batchMark('pass');
 $('br').onclick=()=>batchMark('reject');
 $('bclear').onclick=batchClear;
@@ -776,6 +829,123 @@ $('bsetrating').onclick=()=>batchRating($('brating').value);
 $('export').onclick=exportCSV;
 $('exportindex').onclick=exportIndex;
 $('openfolder').onclick=()=>fetch('/api/open_folder');
+
+/* ---- dataset batches: import / training marks / merged export ---- */
+let datasets=[];
+async function loadDatasets(){
+  try{
+    const d=await fetch('/api/datasets').then(r=>r.json());
+    datasets=d.datasets||[];
+  }catch(e){datasets=[];}
+  const sel=$('dssel'), cur=sel.value;
+  sel.innerHTML=`<option value="" data-i18n="ds_all">${esc(t('ds_all'))}</option>`+
+    datasets.map(x=>`<option value="${esc(x.name)}">${esc(x.name)} (${x.images})</option>`).join('');
+  sel.value=cur;
+}
+function closePanel(){$('archpanel').classList.remove('show');}
+function panelFrame(inner){
+  const p=$('archpanel');
+  p.innerHTML=inner+`<div style="margin-top:8px"><button onclick="closePanel()">${esc(t('close'))}</button></div>`;
+  p.classList.add('show');
+  return p;
+}
+function defaultBatchName(){
+  const d=new Date(),p=n=>String(n).padStart(2,'0');
+  return `import_${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+function showImport(){
+  const p=panelFrame(`<h3>${esc(t('imp_h3'))}</h3>
+  <table>
+    <tr><td>${esc(t('imp_src'))}</td><td><input type="text" id="impsrc" style="width:440px" placeholder="D:\\someone_dataset\\images"></td></tr>
+    <tr><td>${esc(t('imp_csv'))}</td><td><input type="text" id="impcsv" style="width:440px" placeholder="${esc(t('imp_csv_ph'))}">
+        <label class="k"><input type="checkbox" id="impcopy" checked> ${esc(t('imp_copy'))}</label></td></tr>
+    <tr><td>${esc(t('imp_name'))}</td><td><input type="text" id="impname" style="width:280px" value="${defaultBatchName()}"></td></tr>
+  </table>
+  <div class="k" id="impprev"></div>
+  <div style="margin-top:8px"><button id="impscan">${esc(t('imp_scan'))}</button>
+    <button id="impdo" class="primary" disabled>${esc(t('imp_apply'))}</button>
+    <span class="k" id="impstat"></span></div>`);
+  $('impscan').onclick=scanImport;
+  $('impdo').onclick=doImport;
+}
+async function scanImport(){
+  const src=$('impsrc').value.trim();
+  if(!src){alert(t('imp_bad_src'));return;}
+  $('impstat').textContent=t('imp_stat_scan');
+  try{
+    const d=await fetch('/api/import_dataset',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({preview:true,src})}).then(r=>r.json());
+    if(d.error)throw new Error(d.error);
+    $('impprev').innerHTML=t('imp_preview',{n:d.images,c:(d.csvs||[]).length,fmt:d.csvs&&d.csvs.length?'csv':'images only'});
+    $('impdo').disabled=false;
+  }catch(e){$('impstat').textContent='';alert(String(e));return;}
+  $('impstat').textContent='';
+}
+async function doImport(){
+  const src=$('impsrc').value.trim(), name=$('impname').value.trim();
+  if(!src){alert(t('imp_bad_src'));return;}
+  $('impstat').textContent=t('imp_stat_run');
+  try{
+    const d=await fetch('/api/import_dataset',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({src,name,csv:$('impcsv').value.trim(),copy:$('impcopy').checked})}).then(r=>r.json());
+    if(d.error)throw new Error(d.error);
+    $('impstat').textContent='';
+    $('impprev').innerHTML='<b>'+esc(t('imp_done',d))+'</b>';
+    await loadDatasets(); await refreshFromDB();
+  }catch(e){$('impstat').textContent='';alert(String(e));}
+}
+function showDatasets(){
+  let rows=datasets.map(x=>{
+    const acts=x.name==='own'
+      ? `<span class="k">${esc(t('ds_own_protect'))}</span>`
+      : `<button onclick="markTrained('${esc(x.name)}',1)">${esc(t('ds_mark'))}</button>
+         <button onclick="markTrained('${esc(x.name)}',0)">${esc(t('ds_unmark'))}</button>
+         <button onclick="delDataset('${esc(x.name)}')">${esc(t('ds_delete'))}</button>`;
+    return `<tr><td><input type="checkbox" class="dschk" value="${esc(x.name)}" ${x.name==='own'?'checked':''}> ${esc(x.name)}</td>
+      <td>${esc(x.source)}</td><td><b>${x.images}</b></td><td>${x.trained_count}</td>
+      <td>${esc(x.train_status)}${x.trained_at?'<br><span class="k">'+esc(x.trained_at)+'</span>':''}</td>
+      <td>${esc(x.note)}</td><td>${acts}</td></tr>`;
+  }).join('');
+  panelFrame(`<h3>${esc(t('ds_h3'))}</h3>
+  <table><tr><th>${esc(t('ds_col_name'))}</th><th>${esc(t('ds_col_source'))}</th><th>${esc(t('ds_col_images'))}</th>
+  <th>${esc(t('ds_col_trained'))}</th><th>${esc(t('ds_col_status'))}</th><th>${esc(t('ds_col_note'))}</th><th>${esc(t('ds_col_acts'))}</th></tr>${rows}</table>
+  <div style="margin-top:8px"><button class="primary" onclick="exportMerged()">${esc(t('ds_export'))}</button>
+  <span class="k" id="dsstat"></span></div>`);
+}
+async function markTrained(name,val){
+  try{
+    const d=await fetch('/api/datasets',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({op:'mark',name,trained:val})}).then(r=>r.json());
+    if(d.error)throw new Error(d.error);
+    showDatasets(); await loadDatasets(); await refreshFromDB();
+    alert(val?t('ds_mark_done',{name,n:d.changed}):t('ds_unmark_done',{name,n:d.changed}));
+  }catch(e){alert(String(e));}
+}
+async function delDataset(name){
+  if(!confirm(t('ds_delete_confirm',{name})))return;
+  try{
+    const d=await fetch('/api/datasets',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({op:'delete',name})}).then(r=>r.json());
+    if(d.error)throw new Error(d.error);
+    showDatasets(); await loadDatasets(); await refreshFromDB();
+    alert(t('ds_del_done',{name,n:d.deleted}));
+  }catch(e){alert(String(e));}
+}
+async function exportMerged(){
+  const names=[...document.querySelectorAll('.dschk:checked')].map(x=>x.value);
+  if(!names.length){alert(t('ds_export'));return;}
+  const name='merged_'+timePart()+'.csv';
+  try{
+    const d=await fetch('/api/export_csv',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({name,datasets:names})}).then(r=>r.json());
+    if(d.error)throw new Error(d.error);
+    await refreshCSVList();
+    alert(t('ds_export_done',{n:d.count,path:d.path}));
+  }catch(e){alert(String(e));}
+}
+$('impdata').onclick=showImport;
+$('dspanel').onclick=showDatasets;
+
 $('tagraw').onclick=tagRaw;
 $('prevarch').onclick=showArchivePreview;
 $('doarch').onclick=doArchive;
@@ -823,6 +993,7 @@ document.addEventListener('keydown',e=>{
 refreshFromDB().then(d=>{
   $('hint').textContent=t('hint_db_loaded',{n:d.rows.length});
 });
+loadDatasets();
 refreshCSVList();
 fetch('/api/history').then(r=>r.json()).then(d=>{
   if(d.batches&&d.batches.length){lastStateBatch=d.batches[0].batch_id;$('bundo').disabled=false;}
@@ -1104,6 +1275,11 @@ class Handler(BaseHTTPRequestHandler):
             files = sorted(p.name for p in TAG_DIR.glob("*.csv")) if TAG_DIR.exists() else []
             self.send_bytes(json.dumps(files, ensure_ascii=False).encode("utf-8"), "application/json")
             return
+        if u.path == "/api/datasets":
+            with DB_LOCK:
+                self.send_bytes(json.dumps({"datasets": tagger_db.list_datasets(db())},
+                                           ensure_ascii=False).encode("utf-8"), "application/json")
+            return
         if u.path == "/api/csv_info":
             fmap = archive_path_map()
             out = []
@@ -1286,15 +1462,58 @@ class Handler(BaseHTTPRequestHandler):
             except Exception as e:
                 self.send_json({"error": str(e)}, code=400)
             return
+        if self.path == "/api/import_dataset":
+            try:
+                data = self.read_json()
+                src = str(data.get("src") or "")
+                if data.get("preview"):
+                    scanned = tagger_db.scan_import(src)
+                    self.send_json({"images": len(scanned["images"]), "csvs": scanned["csvs"]})
+                    return
+                name = tagger_db.safe_dataset_name(data.get("name"))
+                csvp = str(data.get("csv") or "") or None
+                lib = BASE_DIR / "data" / "library" / name
+                with DB_LOCK:
+                    res = tagger_db.import_dataset(db(), src, name, csv_path=csvp,
+                                                   library_dir=lib, copy=bool(data.get("copy", True)))
+                    res["summary"] = db_summary()
+                self.send_json(res)
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
+            return
+        if self.path == "/api/datasets":
+            try:
+                data = self.read_json()
+                op = str(data.get("op") or "")
+                name = str(data.get("name") or "")
+                with DB_LOCK:
+                    if op == "mark":
+                        res = tagger_db.mark_trained(db(), name, int(data.get("trained", 1)),
+                                                     note=str(data.get("note") or ""))
+                        res["summary"] = db_summary()
+                    elif op == "delete":
+                        res = {"deleted": tagger_db.delete_dataset(db(), name), "summary": db_summary()}
+                    else:
+                        raise ValueError("unknown op")
+                self.send_json(res)
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
+            return
         if self.path == "/api/export_csv":
             try:
                 data = self.read_json()
                 name = str(data.get("name") or ("reviewed_" + time.strftime("%Y%m%d_%H%M%S") + ".csv"))
                 if not SAFE_NAME.match(name) or not name.lower().endswith(".csv"):
                     raise ValueError("bad csv name")
-                scope = data.get("scope", "filtered")
+                names = data.get("datasets") or []
                 with DB_LOCK:
-                    rows = tagger_db.query_images(db(), None if scope == "all" else (data.get("filters") or {}))["rows"]
+                    if names:
+                        rows = []
+                        for nm in names:
+                            rows += tagger_db.query_images(db(), {"dataset": str(nm)})["rows"]
+                    else:
+                        scope = data.get("scope", "filtered")
+                        rows = tagger_db.query_images(db(), None if scope == "all" else (data.get("filters") or {}))["rows"]
                     p = tagger_db.export_csv(db(), TAG_DIR / name, rows=rows)
                 self.send_json({"path": p, "count": len(rows)})
             except Exception as e:

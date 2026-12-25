@@ -333,6 +333,17 @@ python\python.exe backfill_from_archive.py --csv "data\tagged\all_archived.csv"
 
 `backfill_from_archive.py` 按 `<时间>\<角色>\<分组>[/<AI归属>]\<文件名>` 回填 `human_status`（通过/待定/剔除 → pass/review/reject），通过 `_archive_log.jsonl` 从旧 CSV 继承 `human_rating` 与 `human_note`，并追加 `archive_group` 列。脚本幂等，首次运行会把原 CSV 备份到 `data\review\<原名>_pre_backfill.csv`。
 
+### 外部数据导入与训练版本管理
+
+复核台第四条工具条右侧提供「导入外部数据」与「批次管理」，把别人打好标的数据合入自己的库并做训练溯源：
+
+- **导入外部数据**：填图片文件夹路径（可选填打标 CSV），图片**复制**到 `data\library\<批次名>\`（原文件不动），按批次名入库。CSV 支持两种格式：本工具的 28 列格式（无损还原），或 Danbooru 风格 `file, tags[, rating]`（tags 按逗号/分号拆分，rating 映射 s/q/e）；CSV 没覆盖到的图片也会入库，供之后统一打标。
+- **批次管理**：每个批次显示来源、图片数、已训练数与训练状态；可「标记已训练 / 撤销标记 / 删除记录」。删除只移除该批次的数据库记录，磁盘图片与 CSV 全部保留；`own`（本地原始数据）批次不可删除。
+- **训练剔除**：标记为「已训练」后，筛选栏「训练状态：未训练」即可把这批从工作集中剔除，导出、归档、批量操作都跟随当前筛选，不会重复拿同一批数据去训练。
+- **合并导出**：批次管理里勾选批次（own 默认勾选）→「合并导出勾选批次」，把自己的图与外部批次合并成一份 CSV（新增 `dataset`、`trained` 两列；旧 CSV 缺这两列时导入自动按 `own` / 未训练处理，向后兼容）。
+
+数据库 schema 升级到 v2：新增 `datasets` 表与 `images.dataset` / `images.trained` 列，老库首次连接自动迁移，原有数据全部归入 `own` 批次、训练状态为未训练。
+
 ### 把「打标不完全」的归档图退回 raw 人工处理
 
 已自动通过（`status=auto_accept`）的图片不用重复打标；只需要重判时，双击 `回退待复核到raw.bat`（英文：`rollback_to_raw.bat`），或命令行执行：

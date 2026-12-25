@@ -8,13 +8,18 @@ import argparse
 import csv
 import json
 import re
+import shutil
 import sqlite3
 import time
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
 DB_PATH = BASE / "data" / "tagger.db"
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
+
+IMAGE_EXTS = {".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp",
+              ".tif", ".tiff", ".gif", ".avif", ".heic", ".heif"}
+OWN_DATASET = "own"
 
 CSV_COLS = [
     "file", "status", "reasons", "top_character", "char_score",
@@ -24,7 +29,7 @@ CSV_COLS = [
     "ai_generated_score", "ai_assisted_score", "official_art_score",
     "photo_medium_score", "ai_signal", "raw_scores",
     "human_status", "human_note", "human_rating", "original_file",
-    "archive_group", "archived",
+    "archive_group", "archived", "dataset", "trained",
 ]
 NUM_COLS = {
     "char_score", "runner_up_score", "style_score", "rating_score",
@@ -77,12 +82,23 @@ CREATE TABLE IF NOT EXISTS images (
   human_rating TEXT NOT NULL DEFAULT '',
   archive_group TEXT NOT NULL DEFAULT '',
   archived INTEGER NOT NULL DEFAULT 0,
+  dataset TEXT NOT NULL DEFAULT '',
+  trained INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL DEFAULT '',
   updated_at TEXT NOT NULL DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS idx_images_order ON images(human_status, updated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_images_archived ON images(archived);
 CREATE INDEX IF NOT EXISTS idx_images_char ON images(top_character);
+CREATE INDEX IF NOT EXISTS idx_images_trained ON images(trained);
+CREATE TABLE IF NOT EXISTS datasets (
+  name TEXT PRIMARY KEY,
+  source TEXT NOT NULL DEFAULT 'own',
+  note TEXT NOT NULL DEFAULT '',
+  train_status TEXT NOT NULL DEFAULT 'none',
+  trained_at TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT ''
+);
 CREATE TABLE IF NOT EXISTS image_tags (
   image_id INTEGER NOT NULL,
   category TEXT NOT NULL,
@@ -131,8 +147,44 @@ def connect(db_path=DB_PATH):
 
 
 def init_db(conn):
+    has_images = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='images'").fetchone()
+    if has_images:
+        _upgrade(conn)  # add missing columns before indexes reference them
     conn.executescript(SCHEMA)
+    if not has_images:
+        _upgrade(conn)  # fresh DB: register version + own dataset
     conn.execute("INSERT OR IGNORE INTO meta(key,value) VALUES('schema_version',?)", (str(SCHEMA_VERSION),))
+    conn.commit()
+
+
+def _upgrade(conn):
+    """Migrate an existing database to the current schema version."""
+    ver = 0
+    try:
+        row = conn.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()
+        ver = int(row[0]) if row else 0
+    except sqlite3.Error:
+        pass
+    if ver >= SCHEMA_VERSION:
+        return
+    cols = {r[1] for r in conn.execute("PRAGMA table_info(images)").fetchall()}
+    if "dataset" not in cols:
+        conn.execute("ALTER TABLE images ADD COLUMN dataset TEXT NOT NULL DEFAULT ''")
+    if "trained" not in cols:
+        conn.execute("ALTER TABLE images ADD COLUMN trained INTEGER NOT NULL DEFAULT 0")
+    conn.execute("UPDATE images SET dataset=? WHERE dataset=''", (OWN_DATASET,))
+    conn.execute("CREATE TABLE IF NOT EXISTS datasets (\n"
+                 "  name TEXT PRIMARY KEY,\n"
+                 "  source TEXT NOT NULL DEFAULT 'own',\n"
+                 "  note TEXT NOT NULL DEFAULT '',\n"
+                 "  train_status TEXT NOT NULL DEFAULT 'none',\n"
+                 "  trained_at TEXT NOT NULL DEFAULT '',\n"
+                 "  created_at TEXT NOT NULL DEFAULT ''\n"
+                 ")")
+    conn.execute("INSERT OR IGNORE INTO datasets(name,source,note,created_at) VALUES(?,?,?,?)",
+                 (OWN_DATASET, "own", "original local data", now()))
+    conn.execute("INSERT OR REPLACE INTO meta(key,value) VALUES('schema_version',?)", (str(SCHEMA_VERSION),))
     conn.commit()
 
 
@@ -172,14 +224,23 @@ def norm_row(raw):
                 v = float(v) if k != "general_tag_count" else int(float(v or 0))
             except (TypeError, ValueError):
                 v = 0
+        if k == "trained":
+            v = 1 if str(v).strip().lower() in ("1", "true", "yes") else 0
+        if k == "archived":
+            try:
+                v = int(float(v)) if str(v).strip() != "" else 0
+            except (TypeError, ValueError):
+                v = 0
         out[k] = "" if v is None else v
     if not out["ai_signal"]:
         g, a = out["ai_generated_score"], out["ai_assisted_score"]
         out["ai_signal"] = "high_ai" if g >= 0.8 else "likely_ai" if g >= 0.5 else \
             "ai_assisted" if (a >= 0.5 or (a >= 0.25 and g >= 0.20)) else "none"
-    out["rating_verdict"] = str(raw.get("rating_verdict") or "")
+        out["rating_verdict"] = str(raw.get("rating_verdict") or "")
     if not out["rating_verdict"]:
         out["rating_verdict"] = rating_verdict(out)
+    if not out.get("dataset"):
+        out["dataset"] = OWN_DATASET
     return out
 
 
@@ -295,6 +356,180 @@ def import_csv(conn, path, preserve_human=True, source="import", archive_root=No
     return n
 
 
+SAFE_NAME_RE = re.compile(r"^[\w\-. ()\[\]{}]{1,80}$")
+
+
+def safe_dataset_name(name):
+    name = str(name or "").strip()
+    if not SAFE_NAME_RE.match(name):
+        raise ValueError("bad dataset name: %r" % name)
+    return name
+
+
+def ensure_dataset(conn, name, source="import", note=""):
+    conn.execute("INSERT OR IGNORE INTO datasets(name,source,note,created_at) VALUES(?,?,?,?)",
+                 (name, source, note, now()))
+
+
+def list_datasets(conn):
+    rows = conn.execute(
+        "SELECT d.name, d.source, d.note, d.train_status, d.trained_at, d.created_at, "
+        "COUNT(i.id) AS images, "
+        "COALESCE(SUM(CASE WHEN i.trained=1 THEN 1 ELSE 0 END),0) AS trained_count "
+        "FROM datasets d LEFT JOIN images i ON i.dataset=d.name "
+        "GROUP BY d.name ORDER BY d.created_at DESC, d.name").fetchall()
+    return [dict(r) for r in rows]
+
+
+def mark_trained(conn, name, trained=1, note=""):
+    """Mark a whole dataset as trained / untrained, with undoable history."""
+    if name == OWN_DATASET:
+        raise ValueError("refusing to batch-mark the own dataset; select images instead")
+    ts = now()
+    batch = "T" + str(int(time.time() * 1000))
+    cur = conn.execute("SELECT train_status FROM datasets WHERE name=?", (name,)).fetchone()
+    if cur is None:
+        raise ValueError("dataset not found: %s" % name)
+    rows = conn.execute("SELECT id,trained FROM images WHERE dataset=? AND trained!=?",
+                        (name, int(trained))).fetchall()
+    for r in rows:
+        conn.execute("UPDATE images SET trained=?,updated_at=? WHERE id=?",
+                     (int(trained), ts, r["id"]))
+        conn.execute("INSERT INTO state_history(image_id,field,old_value,new_value,batch_id,ts,source) "
+                     "VALUES(?,?,?,?,?,?,?)",
+                     (r["id"], "trained", str(r["trained"]), str(int(trained)), batch, ts, "train_mark"))
+    conn.execute("UPDATE datasets SET train_status=?,trained_at=?,note=CASE WHEN ?!='' THEN ? ELSE note END "
+                 "WHERE name=?",
+                 ("trained" if trained else "none", ts if trained else "", note, note, name))
+    conn.commit()
+    return {"changed": len(rows), "batch_id": batch, "name": name, "trained": int(trained)}
+
+
+def delete_dataset(conn, name):
+    """Remove a dataset's database records only; image files on disk are kept."""
+    if name == OWN_DATASET:
+        raise ValueError("the own dataset cannot be deleted")
+    ids = [r["id"] for r in conn.execute("SELECT id FROM images WHERE dataset=?", (name,)).fetchall()]
+    if not ids:
+        conn.execute("DELETE FROM datasets WHERE name=?", (name,))
+        conn.commit()
+        return 0
+    qmarks = ",".join("?" for _ in ids)
+    conn.execute("DELETE FROM image_tags WHERE image_id IN (%s)" % qmarks, ids)
+    conn.execute("DELETE FROM state_history WHERE image_id IN (%s)" % qmarks, ids)
+    conn.execute("DELETE FROM images WHERE id IN (%s)" % qmarks, ids)
+    conn.execute("DELETE FROM datasets WHERE name=?", (name,))
+    conn.commit()
+    return len(ids)
+
+
+def unique_copy(src, dest_dir):
+    dest = Path(dest_dir) / Path(src).name
+    if not dest.exists():
+        shutil.copy2(str(src), str(dest))
+        return str(dest)
+    stem, suffix = dest.stem, dest.suffix
+    i = 1
+    while True:
+        cand = Path(dest_dir) / ("%s_%d%s" % (stem, i, suffix))
+        if not cand.exists():
+            shutil.copy2(str(src), str(cand))
+            return str(cand)
+        i += 1
+
+
+def _map_rating(v):
+    s = str(v or "").strip().lower()
+    if not s:
+        return ""
+    if "rating:" in s:
+        return s.split()[-1] if " " in s else s
+    if s.startswith("e") or s in ("explicit", "nsfw"):
+        return "rating:e"
+    if s.startswith("q") or s in ("questionable", "sensitive"):
+        return "rating:q"
+    if s.startswith("s") or s in ("general", "safe"):
+        return "rating:s"
+    return ""
+
+
+def scan_import(source_dir, image_exts=None):
+    """Preview an external folder: images found and CSV candidates."""
+    exts = set(image_exts or IMAGE_EXTS)
+    root = Path(source_dir)
+    files = [p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in exts] if root.exists() else []
+    csvs = [str(p) for p in root.rglob("*.csv") if p.is_file()] if root.exists() else []
+    return {"images": [str(p) for p in files], "csvs": csvs}
+
+
+def import_dataset(conn, source_dir, name, csv_path=None, library_dir=None,
+                   copy=True, image_exts=None, preserve_human=True):
+    """Import an external image folder (+ optional CSV) as a new dataset batch.
+
+    Supports the tool's own 28-column format and a generic
+    `file/image_path/name` + `tags/tag_string` [, `rating`] Danbooru-style CSV.
+    Rows without a CSV entry are imported bare for later tagging.
+    """
+    exts = set(image_exts or IMAGE_EXTS)
+    name = safe_dataset_name(name)
+    root = Path(source_dir)
+    if not root.exists():
+        raise ValueError("source folder not found: %s" % source_dir)
+    lib = Path(library_dir) if library_dir else (BASE / "data" / "library" / name)
+    lib.mkdir(parents=True, exist_ok=True)
+    ensure_dataset(conn, name, source="import", note=str(source_dir))
+
+    files = [p for p in root.rglob("*") if p.is_file() and p.suffix.lower() in exts]
+    dest_of, n_copied = {}, 0
+    for p in files:
+        if copy:
+            dst = unique_copy(str(p), lib)
+            n_copied += 1
+        else:
+            dst = str(p.resolve())
+        dest_of[str(Path(p).resolve()).lower()] = dst
+        dest_of[p.name.lower()] = dst
+
+    rows = read_csv_rows(csv_path) if csv_path and Path(csv_path).exists() else []
+    own_fmt = bool(rows) and "file" in rows[0] and any(
+        k in rows[0] for k in ("general_tags", "raw_scores", "status", "top_character"))
+    generic_key = next((k for k in ("file", "image_path", "name", "filename")
+                        if rows and k in rows[0]), None)
+    tag_key = next((k for k in ("tags", "tag_string", "general_tags", "tag")
+                    if rows and k in rows[0]), None)
+
+    n_rows, n_with_tags, covered = 0, 0, set()
+    if rows and (own_fmt or (generic_key and tag_key)):
+        for r in rows:
+            src_fp = str(r.get("file") or r.get(generic_key) or "")
+            dst = dest_of.get(str(Path(src_fp).resolve()).lower()) or dest_of.get(Path(src_fp).name.lower())
+            if not dst:
+                continue
+            covered.update(k for k, v in dest_of.items() if v == dst)
+            row = dict(r)
+            row["file"] = dst
+            row["dataset"] = name
+            if not own_fmt:
+                tags = [t.strip() for t in re.split(r"[,;|]+", str(r.get(tag_key) or "")) if t.strip()]
+                row["general_tags"] = "|".join(tags)
+                row["general_tag_count"] = len(tags)
+                row["rating"] = _map_rating(r.get("rating"))
+            if upsert_row(conn, row, preserve_human=preserve_human, source="dataset_import"):
+                n_rows += 1
+                n_with_tags += 1
+    bare = [p for p in files if str(Path(p).resolve()).lower() not in covered]
+
+    for p in bare:
+        dst = dest_of.get(str(Path(p).resolve()).lower())
+        if dst and upsert_row(conn, {"file": dst, "dataset": name},
+                              preserve_human=preserve_human, source="dataset_import"):
+            n_rows += 1
+    conn.commit()
+    return {"name": name, "images": len(files), "copied": n_copied, "rows": n_rows,
+            "with_tags": n_with_tags, "library": str(lib), "format": "own" if own_fmt else
+            ("generic" if (generic_key and tag_key) else "none")}
+
+
 def import_archive_log(conn, log_path):
     if not Path(log_path).exists():
         return 0
@@ -361,6 +596,7 @@ def migrate(conn, data_dir):
 def row_to_dict(r):
     d = dict(r)
     d["archived"] = int(d.get("archived") or 0)
+    d["trained"] = int(d.get("trained") or 0)
     return d
 
 
@@ -388,6 +624,13 @@ def query_images(conn, filters=None, limit=0):
         where.append("archived=0")
     elif f.get("arc") == "archived":
         where.append("archived=1")
+    if f.get("trd") == "trained":
+        where.append("trained=1")
+    elif f.get("trd") == "untrained":
+        where.append("trained=0")
+    if f.get("dataset"):
+        where.append("dataset=?")
+        params.append(f["dataset"])
     if f.get("q"):
         like = "%" + f["q"].lower() + "%"
         where.append("(lower(file) LIKE ? OR lower(top_character) LIKE ? OR lower(general_tags) LIKE ? "
