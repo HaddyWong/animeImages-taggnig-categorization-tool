@@ -4,14 +4,14 @@
 
 面向二次元 / 动漫游戏角色参考图库的 **批量打标 → 置信度筛选 → 人工复核 → 分级归档** 一体化工具。
 
-它不依赖 ComfyUI 运行时，也不修改 StabilityMatrix 核心目录，是一套可整体拷贝到任意 Windows x64 设备、双击即用的便携包。打标模型为 `pixai-labs/pixai-tagger-v1.0`，可对每张图输出 30,877 个 Danbooru 风格标签及逐标签置信度（分 general / character / style / copyright / meta / rating 六类），用于给下游「LLM 生成结构化提示词 → ComfyUI 批量出图」流程准备干净的角色、风格、分级参考库。
+它不依赖 ComfyUI 运行时，也不修改已有的 ComfyUI 环境，是一套可整体拷贝到任意 Windows x64 设备、双击即用的便携包。打标模型为 `pixai-labs/pixai-tagger-v1.0`，可对每张图输出 30,877 个 Danbooru 风格标签及逐标签置信度（分 general / character / style / copyright / meta / rating 六类），用于给下游「LLM 生成结构化提示词 → ComfyUI 批量出图」流程准备干净的角色、风格、分级参考库。
 
 ---
 
 ## 1. 目录结构
 
 ```text
-F:\comfyui-tagger\
+comfyui-tagger\
 ├── 启动复核台.bat          双击：打开本地 Web 复核台（中文界面，缺依赖自动安装）
 ├── start_review.bat       双击：打开本地 Web 复核台（英文界面，缺依赖自动安装）
 ├── 一键打标.bat            双击：打标 data\raw 并导出 CSV（中文提示，支持拖入文件夹）
@@ -96,7 +96,7 @@ HF_ENDPOINT=https://hf-mirror.com huggingface_hub snapshot_download pixai-labs/p
 - 使用便携 Python 的 CPU 版 torch，跨 AMD / NVIDIA 通用，约 10 秒/张。
 - 向 `tagger_filter.py` 传 `--lang zh` 或 `--lang en`，输出对应语言的过程日志。
 - 输出 `data\tagged\auto_YYYYMMDD_HHMMSS.csv` 与 `review_auto_YYYYMMDD_HHMMSS.csv`。
-- 想在本机用显卡加速（约快 10 倍），见第 7 节的命令行方式。
+- 想启用 GPU 加速（通常比 CPU 快数倍），见第 7 节的命令行方式。
 
 ### `启动复核台.bat` / `start_review.bat`
 
@@ -104,7 +104,7 @@ HF_ENDPOINT=https://hf-mirror.com huggingface_hub snapshot_download pixai-labs/p
 - 端口被占用说明已有实例在运行，直接用现有浏览器页面即可；如需换端口：
 
 ```bash
-"F:\comfyui-tagger\python\python.exe" "F:\comfyui-tagger\review_gui.py" --port 8766 --lang en
+python\python.exe review_gui.py --port 8766 --lang en
 ```
 
 ### `安装依赖.bat` / `install_deps.bat`
@@ -119,10 +119,10 @@ HF_ENDPOINT=https://hf-mirror.com huggingface_hub snapshot_download pixai-labs/p
 ### 命令行用法
 
 ```bash
-"F:\comfyui-tagger\python\python.exe" "F:\comfyui-tagger\tagger_filter.py" \
-  --input "F:\comfyui-tagger\data\raw" \
-  --out "F:\comfyui-tagger\data\tagged\my_batch.csv" \
-  --thresholds "F:\comfyui-tagger\tagger_thresholds.json" \
+python\python.exe tagger_filter.py \
+  --input "data\raw" \
+  --out "data\tagged\my_batch.csv" \
+  --thresholds "tagger_thresholds.json" \
   --device cpu
 ```
 
@@ -290,18 +290,17 @@ data\archived\<时间>\<角色>\<分组>[\<AI 归属>]\<文件名>
 3. 扫描各盘符常见路径：`StabilityMatrix\Data\Packages\ComfyUI\venv\Scripts\python.exe`、`ComfyUI\venv\Scripts\python.exe`、`ComfyUI_windows_portable\python_embeded\python.exe`
 4. 便携 Python 自身
 
-对每个候选实测 `torch.cuda.is_available()`，再以 `torch.version.hip` 区分后端：有 HIP → AMD ROCm，无 HIP → NVIDIA CUDA。两者统一走 `--device cuda`。本机实测 ROCm 稳态约 1.1 秒/张，比 CPU 快约 10 倍（首次约 35 秒 MIOpen 初始化）。
+对每个候选实测 `torch.cuda.is_available()`，再以 `torch.version.hip` 区分后端：有 HIP → AMD ROCm，无 HIP → NVIDIA CUDA。两者统一走 `--device cuda`。加速幅度取决于显卡型号与驱动，首次运行可能有一次性的驱动/内核初始化开销。
 
-命令行直接调用 GPU 示例：
+命令行直接调用 GPU 示例（把解释器路径换成你自己机器上带 GPU 版 torch 的 Python）：
 
 ```bash
-"L:\ai\StabilityMatrix\Data\Packages\ComfyUI\venv\Scripts\python.exe" \
-  "F:\comfyui-tagger\tagger_filter.py" \
-  --input "F:\comfyui-tagger\data\raw" \
+"<GPU_Python 路径>\python.exe" tagger_filter.py \
+  --input "data\raw" \
   --device cuda
 ```
 
-> `gpu_python.txt` 含本机绝对路径，**不要提交到 git**；仓库中提供的是 `gpu_python.txt.example`。
+> `gpu_python.txt` 含个人机器的绝对路径，**不要提交到 git**；仓库中提供的是 `gpu_python.txt.example`。
 
 ---
 
@@ -315,7 +314,7 @@ data\archived\<时间>\<角色>\<分组>[\<AI 归属>]\<文件名>
 | 卡片显示「无分数」 | 图片损坏（如扩展名与真实格式不符）或解码失败，需剔除 |
 | 角色大量 `unknown` / `no_high_conf_character` | 裁切、遮挡、低清导致具名角色置信度不足，用人工复核或后续 CCIP 同角色聚类补齐 |
 | 分级 q/e 拿不准 | 用「分级判定=边界冲突」筛出，按 `\|e−q\|` 差值与语义标签核对，最终看图定档 |
-| 是否需要重启 ComfyUI | 不需要。本工具是独立 Python 预处理流程，不注册 ComfyUI 节点、不碰 StabilityMatrix 运行时 |
+| 是否需要重启 ComfyUI | 不需要。本工具是独立 Python 预处理流程，不注册 ComfyUI 节点、不修改已有 ComfyUI 环境 |
 
 ---
 

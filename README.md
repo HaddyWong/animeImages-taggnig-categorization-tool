@@ -2,7 +2,7 @@
 
 An all-in-one portable toolkit for **batch tagging → confidence-based filtering → human review → rating/AI-aware archiving** of anime / 2D game character reference images.
 
-It runs completely independently of ComfyUI and never modifies your StabilityMatrix core installation. The whole folder can be copied to any Windows x64 machine and used by double-clicking a `.bat` file. The tagging model is `pixai-labs/pixai-tagger-v1.0`, which outputs 30,877 Danbooru-style tags with per-tag confidence scores across six categories (general / character / style / copyright / meta / rating). Its purpose is to prepare a clean character, style and rating reference library for a downstream **"LLM generates structured prompts → ComfyUI batch generation"** pipeline.
+It runs completely independently of ComfyUI and never modifies any existing ComfyUI installation. The whole folder can be copied to any Windows x64 machine and used by double-clicking a `.bat` file. The tagging model is `pixai-labs/pixai-tagger-v1.0`, which outputs 30,877 Danbooru-style tags with per-tag confidence scores across six categories (general / character / style / copyright / meta / rating). Its purpose is to prepare a clean character, style and rating reference library for a downstream **"LLM generates structured prompts → ComfyUI batch generation"** pipeline.
 
 > 中文文档见 [README_CN.md](README_CN.md) · Repository: https://github.com/HaddyWong/animeImages-taggnig-categorization-tool.git
 
@@ -11,7 +11,7 @@ It runs completely independently of ComfyUI and never modifies your StabilityMat
 ## 1. Directory Layout
 
 ```text
-F:\comfyui-tagger\
+comfyui-tagger\
 ├── 启动复核台.bat          Double-click: launch the Web review workbench (Chinese UI, auto-installs deps)
 ├── start_review.bat       Double-click: launch the Web review workbench (English UI, auto-installs deps)
 ├── 一键打标.bat            Double-click: tag data\raw and export CSV (Chinese console, accepts a dragged folder)
@@ -95,7 +95,7 @@ Every entrypoint has a Chinese and an English launcher; the language you launch 
 - Uses the portable CPU-only torch: universal across AMD / NVIDIA, roughly 10 s per image.
 - Passes `--lang zh` or `--lang en` to `tagger_filter.py` for localized console output.
 - Writes `data\tagged\auto_YYYYMMDD_HHMMSS.csv` and `review_auto_YYYYMMDD_HHMMSS.csv`.
-- For ~10x faster tagging on this machine, see the GPU command in Section 7.
+- To use GPU acceleration (typically several times faster than CPU), see Section 7.
 
 ### `启动复核台.bat` / `start_review.bat`
 
@@ -103,7 +103,7 @@ Every entrypoint has a Chinese and an English launcher; the language you launch 
 - If port 8765 is already in use, another instance is running — just refresh your browser; or pick another port:
 
 ```bash
-"F:\comfyui-tagger\python\python.exe" "F:\comfyui-tagger\review_gui.py" --port 8766 --lang en
+python\python.exe review_gui.py --port 8766 --lang en
 ```
 
 ### `安装依赖.bat` / `install_deps.bat`
@@ -117,10 +117,10 @@ Every entrypoint has a Chinese and an English launcher; the language you launch 
 ### CLI usage
 
 ```bash
-"F:\comfyui-tagger\python\python.exe" "F:\comfyui-tagger\tagger_filter.py" \
-  --input "F:\comfyui-tagger\data\raw" \
-  --out "F:\comfyui-tagger\data\tagged\my_batch.csv" \
-  --thresholds "F:\comfyui-tagger\tagger_thresholds.json" \
+python\python.exe tagger_filter.py \
+  --input "data\raw" \
+  --out "data\tagged\my_batch.csv" \
+  --thresholds "tagger_thresholds.json" \
   --device cpu
 ```
 
@@ -284,14 +284,13 @@ The portable Python ships with CPU-only torch (universal, ~10 s/image). If the t
 3. Auto-scan common paths on all drives: `StabilityMatrix\Data\Packages\ComfyUI\venv\Scripts\python.exe`, `ComfyUI\venv\Scripts\python.exe`, `ComfyUI_windows_portable\python_embeded\python.exe`
 4. Portable Python itself
 
-Each candidate is probed with `torch.cuda.is_available()`; `torch.version.hip` distinguishes AMD ROCm from NVIDIA CUDA. Both use `--device cuda`. On this machine ROCm sustains ~1.1 s/image, roughly 10x faster than CPU (first call pays ~35 s of MIOpen initialization).
+Each candidate is probed with `torch.cuda.is_available()`; `torch.version.hip` distinguishes AMD ROCm from NVIDIA CUDA. Both use `--device cuda`. Speedup over CPU depends on the GPU model and driver; the first call may include one-time driver/kernel initialization.
 
-Direct GPU command example:
+Direct GPU command example (replace the interpreter path with your own GPU-enabled Python):
 
 ```bash
-"L:\ai\StabilityMatrix\Data\Packages\ComfyUI\venv\Scripts\python.exe" \
-  "F:\comfyui-tagger\tagger_filter.py" \
-  --input "F:\comfyui-tagger\data\raw" \
+"<path-to-GPU-python>\python.exe" tagger_filter.py \
+  --input "data\raw" \
   --device cuda
 ```
 
@@ -309,7 +308,7 @@ Direct GPU command example:
 | Card shows "No score" | Corrupt file (e.g. mismatched extension) or decode failure; reject it |
 | Many `unknown` / `no_high_conf_character` | Cropping, occlusion or low resolution lowered character confidence; use manual review or CCIP character clustering later |
 | Unsure about a q/e boundary | Filter "Rating sanity = Borderline-conflict", check `\|e−q\|` and semantic tags, then decide visually |
-| Does ComfyUI need a restart? | No. This is an independent preprocessing workflow; it registers no ComfyUI nodes and never touches StabilityMatrix |
+| Does ComfyUI need a restart? | No. This is an independent preprocessing workflow; it registers no ComfyUI nodes and never modifies an existing ComfyUI installation |
 
 ---
 

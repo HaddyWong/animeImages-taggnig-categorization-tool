@@ -2,7 +2,7 @@
 
 Zero third-party dependencies beyond Pillow (already in the tagger venv).
 Launch:
-    F:/comfyui-tagger/venv/Scripts/python.exe tools/review_gui.py --port 8765
+    python.exe review_gui.py --port 8765
 Then open http://127.0.0.1:8765 in a browser, import a CSV, and review.
 """
 import argparse
@@ -709,7 +709,6 @@ def candidate_pythons():
         add(os.environ["TAGGER_GPU_PYTHON"])
     rels = [
         "StabilityMatrix/Data/Packages/ComfyUI/venv/Scripts/python.exe",
-        "ai/StabilityMatrix/Data/Packages/ComfyUI/venv/Scripts/python.exe",
         "ComfyUI/venv/Scripts/python.exe",
         "ComfyUI_windows_portable/python_embeded/python.exe",
         "ComfyUI_windows_portable/venv/Scripts/python.exe",
