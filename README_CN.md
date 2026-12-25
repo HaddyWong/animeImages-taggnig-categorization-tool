@@ -20,18 +20,23 @@ animeImages-taggnig-categorization-tool\
 ├── install_deps.bat       双击：从官方渠道下载 Python 与依赖（英文提示）
 ├── 下载模型权重.bat        双击：从官方渠道拉取 PixAI Tagger 模型权重（中文提示）
 ├── download_models.bat    双击：从官方渠道拉取 PixAI Tagger 模型权重（英文提示）
-├── download_models.py     模型权重下载脚本（--lang / --mirror / --force）
 ├── README.md / README_CN.md   英文 / 中文文档
 ├── gpu_python.txt.example 手动指定 GPU Python 路径的模板（复制为 gpu_python.txt 使用）
 ├── .gitignore             排除 Python 运行时、模型权重与图片数据
 ├── requirements.txt       官方 PyPI 依赖清单（锁定版本）
 ├── requirements_torch.txt PyTorch 官方 CPU 源依赖清单
-├── tagger_filter.py       打标与置信度筛选主脚本
-├── backfill_from_archive.py  从归档目录回填人工判定到重新打标的 CSV
-├── rollback_to_raw.py     把待复核/失效的归档图退回 data\raw（默认预览）
 ├── 回退待复核到raw.bat / rollback_to_raw.bat  双击执行回退（中文 / 英文提示）
-├── tagger_db.py           SQLite 表结构、迁移、状态历史与三库索引
-├── review_gui.py          本地复核台（Python 标准库 HTTP 服务 + 单页前端）
+├── anime_tagger\           Python 包：具体实现集中在这里
+│   ├── review_web.py      本地复核台（Python 标准库 HTTP 服务 + 单页前端）
+│   ├── db.py               SQLite 表结构、迁移、状态历史与三库索引
+│   ├── tagger.py           打标与置信度筛选实现
+│   ├── backfill.py         从归档目录回填人工判定
+│   ├── rollback.py         把待复核/失效的归档图退回 raw
+│   ├── downloads.py        模型权重下载实现
+│   └── constants.py        共享项目路径与图片扩展名
+├── review_gui.py / tagger_db.py / tagger_filter.py / backfill_from_archive.py / rollback_to_raw.py / download_models.py
+│                          兼容启动入口；原有命令继续可用
+├── tests\                  回归测试（只使用临时数据库与目录）
 ├── tagger_thresholds.json 均衡档阈值配置，可调而不必重跑模型
 ├── gpu_python.txt         可选：手动指定带 GPU 版 torch 的 Python 路径
 ├── python\                嵌入式 Python 3.12.10 + site-packages（可分发出去前删掉）
@@ -211,17 +216,27 @@ PixAI v1.0 官方默认阈值偏召回（如 character 0.27），用于数据筛
 
 ### 语言切换（i18n）
 
-`review_gui.py` 内置完整中英字典 `I18N`，覆盖全部按钮、筛选器、卡片字段、分级判定、弹窗与提示文案。启动脚本通过 `--lang zh|en` 指定初始语言；页面顶部的 **Language / 语言** 下拉可随时即时切换，并保存在浏览器 `localStorage`。后台打标日志也跟随当前语言。归档目录名（`通过/待定/剔除`、`AI生成_高置信` 等）保持固定，不会因界面语言变化而把已有归档拆散。
+`anime_tagger/review_web.py` 内置完整中英字典 `I18N`，覆盖全部按钮、筛选器、卡片字段、分级判定、弹窗与提示文案。启动脚本通过 `--lang zh|en` 指定初始语言；页面顶部的 **Language / 语言** 下拉可随时即时切换，并保存在浏览器 `localStorage`。后台打标日志也跟随当前语言。归档目录名（`通过/待定/剔除`、`AI生成_高置信` 等）保持固定，不会因界面语言变化而把已有归档拆散。
 
 ### SQLite 状态管理
 
-`data\tagger.db` 是路径、自动打标、人工判定、变更历史与归档记录的唯一真相源。它是**本机运行数据，不进 git**（`.gitignore` 忽略 `data/**` 但保留 `.gitkeep` 骨架），仓库只维护 `tagger_db.py` 中的表结构与迁移代码；跨设备同步可整体拷贝 `data\` 目录或用 CSV 导入导出。
+`data\tagger.db` 是路径、自动打标、人工判定、变更历史与归档记录的唯一真相源。它是**本机运行数据，不进 git**（`.gitignore` 忽略 `data/**` 但保留 `.gitkeep` 骨架），表结构与迁移代码位于 `anime_tagger/db.py`；跨设备同步可整体拷贝 `data\` 目录或用 CSV 导入导出。
 
 - **默认视图**：不引用 CSV、无任何筛选时显示**全部已打标照片**，排序为「未人工复核在前，再按 `updated_at DESC`」。
 - **三层状态**：自动层（`status`、`rating`、AI 信号、标签）重打标时刷新；人工层（`human_status`、`human_rating`、`human_note`）优先级最高，重打标不覆盖；生命周期层（`file`、`original_file`、`archived`、`archive_group`）。
-- **历史与撤销**：每次人工状态变更写入 `state_history` 并带批次号，「撤销上次批量」刷新页面后仍可用；归档与撤销归档是单事务，文件和数据库同步更新。
+- **历史与撤销**：每次人工状态变更写入 `state_history` 并使用唯一批次号；撤销只接受 `source='ui'` 的人工状态批次，若图片之后又有新修改则拒绝覆盖。归档按条记录日志并在数据库失败时补偿，部分撤销只更新实际恢复成功的文件。
 - **迁移**：空库首次启动自动执行 `tagger_db.migrate()`，导入 `data\tagged\*.csv` 与 `data\archived\_archive_log.jsonl`，按日志把旧 raw 路径归一到归档路径，并按归档目录「通过/待定/剔除」回填 `human_status`。也可手动运行 `python\python.exe tagger_db.py`。
 - **CSV 交换格式**：「选择 CSV」、拖拽 CSV 或「导入服务器 CSV」都会把行写入 SQLite（冲突时保留已有人工字段）；「导出复核 CSV」从当前筛选或全库写回 `data\tagged\reviewed_<时间戳>.csv`。
+
+### 代码架构与测试
+
+根目录 `.py` 文件只保留兼容启动入口，具体实现集中在 `anime_tagger` 包，回归测试位于 `tests`，原有启动命令不变。运行全部测试：
+
+```bash
+python\python.exe -m unittest discover -s tests -v
+```
+
+测试只使用临时 SQLite 数据库和图片目录，不会修改 `data\tagger.db` 或真实图片。
 
 ### 筛选器（可叠加）
 
@@ -316,7 +331,7 @@ data\archived\<时间>\<角色>\<分组>[\<AI 归属>]\<文件名>
 - 「预览归档」先列出每个目标目录各多少张，确认后点「执行归档」；同名文件自动加 `_1` 避让，不覆盖。
 - **归档范围**：归档工具条位于「打标导出」页的「更多工具」里，执行前可选「全部记录」（默认）或「当前筛选」（跟随该页独立筛选 `tagxShown`），预览与执行采用同一范围；已归档的行自动跳过，预览会显示「另有 N 张已归档跳过」，后端也会拒绝源文件位于归档目录的移动请求。
 - 「撤销上次归档」按批次原路移回；每次移动写入 `data\archived\_archive_log.jsonl` 便于追溯，刷新页面后仍能撤销日志中的最新批次。
-- 归档完成后在 SQLite 单事务内更新 `file` / `original_file` / `archived` / `archive_group`（并保留文本日志 `data\archived\_archive_log.jsonl` 以兼容旧流程），撤销归档同时还原文件与数据库状态。若某张图确实缺失，卡片会显示「图片缺失」而不是空白缩略图。
+- 归档按条记录日志，并以逐条 SQLite 事务更新 `file` / `original_file` / `archived` / `archive_group`；数据库提交失败时补偿回滚文件与日志。兼容日志保留为 `data\archived\_archive_log.jsonl`。部分撤销只更新实际恢复成功的文件，失败记录的磁盘、数据库和日志保持对应。若某张图确实缺失，卡片会显示「图片缺失」而不是空白缩略图。
 
 两种典型用法：
 1. **人工复核后归档**：打标 raw → 筛「人工：未复核」逐张或一键通过/剔除 → 执行归档（默认按人工判定分组）。

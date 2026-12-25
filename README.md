@@ -20,18 +20,23 @@ animeImages-taggnig-categorization-tool\
 ├── install_deps.bat       Double-click: install Python + dependencies from official sources (English output)
 ├── 下载模型权重.bat        Double-click: download PixAI Tagger model weights (Chinese output)
 ├── download_models.bat    Double-click: download PixAI Tagger model weights (English output)
-├── download_models.py     Model download helper (--lang / --mirror / --force)
 ├── README.md / README_CN.md   English / Chinese documentation
 ├── gpu_python.txt.example Template for manual GPU Python path (copy to gpu_python.txt)
 ├── .gitignore             Keeps Python runtime, model weights and image data out of git
 ├── requirements.txt       Official PyPI dependencies (pinned versions)
 ├── requirements_torch.txt PyTorch official CPU-index dependencies
-├── tagger_filter.py       Main tagging and confidence-filtering script
-├── backfill_from_archive.py  Restore human review fields into a re-tagged CSV from archive folders
-├── rollback_to_raw.py     Move pending/broken archived images back to data\raw (dry run by default)
 ├── 回退待复核到raw.bat / rollback_to_raw.bat   Double-click rollback wrapper (Chinese / English)
-├── tagger_db.py           SQLite schema, migration, state history and 3-library index
-├── review_gui.py          Local review workbench (stdlib HTTP server + single-page frontend)
+├── anime_tagger\           Python package containing the implementation
+│   ├── review_web.py      Local review workbench (stdlib HTTP server + single-page frontend)
+│   ├── db.py               SQLite schema, migration, state history and 3-library index
+│   ├── tagger.py           Tagging and confidence-filtering implementation
+│   ├── backfill.py         Restore human review fields from archive folders
+│   ├── rollback.py         Move pending/broken archived images back to raw
+│   ├── downloads.py        Model download implementation
+│   └── constants.py        Shared project paths and image extensions
+├── review_gui.py / tagger_db.py / tagger_filter.py / backfill_from_archive.py / rollback_to_raw.py / download_models.py
+│                          Thin compatibility launchers; existing commands keep working
+├── tests\                  Regression tests using temporary databases and folders only
 ├── tagger_thresholds.json Balanced-profile thresholds, editable without re-running the model
 ├── gpu_python.txt         Optional: manual path(s) to a Python with GPU-enabled torch
 ├── python\                Embedded Python 3.12.10 + site-packages (may be removed for distribution)
@@ -207,17 +212,27 @@ Auto status (`status`):
 
 ### Language switching (i18n)
 
-The workbench ships with a full Chinese/English dictionary (`I18N` in `review_gui.py`) covering every button, filter, card label, rating verdict, modal, alert and status hint. The initial language comes from `--lang zh|en` passed by the launcher; the **Language / 语言** dropdown in the header switches instantly at runtime and remembers your choice in `localStorage`. Background tagging logs also follow the active language. Archive folder names (`通过/待定/剔除`, `AI生成_高置信`, etc.) remain fixed so existing archives are never split by a UI language change.
+The workbench ships with a full Chinese/English dictionary (`I18N` in `anime_tagger/review_web.py`) covering every button, filter, card label, rating verdict, modal, alert and status hint. The initial language comes from `--lang zh|en` passed by the launcher; the **Language / 语言** dropdown in the header switches instantly at runtime and remembers your choice in `localStorage`. Background tagging logs also follow the active language. Archive folder names (`通过/待定/剔除`, `AI生成_高置信`, etc.) remain fixed so existing archives are never split by a UI language change.
 
 ### SQLite state management
 
-`data\tagger.db` is the single source of truth for paths, auto tags, human decisions, change history and archive moves. It is **local runtime data and excluded from git** (`.gitignore` ignores `data/**` while keeping `.gitkeep` skeletons); only the schema/migration code `tagger_db.py` is versioned. Cross-machine sync is done by copying the `data\` folder or by CSV import/export.
+`data\tagger.db` is the single source of truth for paths, auto tags, human decisions, change history and archive moves. It is **local runtime data and excluded from git** (`.gitignore` ignores `data/**` while keeping `.gitkeep` skeletons); schema and migration code lives in `anime_tagger/db.py`. Cross-machine sync is done by copying the `data\` folder or by CSV import/export.
 
 - **Default view**: with no CSV selected and no filters applied, the workbench shows **every tagged image** sorted by unreviewed first, then `updated_at DESC`.
 - **Three state layers**: auto layer (`status`, `rating`, AI signal, tags) refreshed on re-tagging; human layer (`human_status`, `human_rating`, `human_note`) always takes precedence and is never overwritten by re-tagging; lifecycle layer (`file`, `original_file`, `archived`, `archive_group`).
-- **History & undo**: every human state change is recorded in `state_history` with a batch ID. "Undo last bulk" restores the latest batch even after a browser reload, and archive/undo archive are single transactions updating both files and SQLite.
+- **History & undo**: every human state change is recorded in `state_history` with a unique batch ID. Undo accepts only human-state (`source='ui'`) batches and refuses to overwrite a value changed later. Archive moves are journaled per item with database-failure compensation; a partial undo updates only files actually restored.
 - **Migration**: on first start of an empty database, `tagger_db.migrate()` imports all `data\tagged\*.csv` and `data\archived\_archive_log.jsonl`, resolves old raw paths through the log, and backfills `human_status` from the archive folder layout (`通过/待定/剔除` → `pass/review/reject`). Command line: `python\python.exe tagger_db.py`.
 - **CSV interchange**: "Select CSV", drag-and-drop CSV, or "Import server CSV" ingest rows into SQLite (existing human fields are preserved on conflict). "Export reviewed CSV" writes the current filter or all rows to `data\tagged\reviewed_<timestamp>.csv`.
+
+### Code architecture and tests
+
+Root `.py` files are thin compatibility launchers. Implementation lives in the `anime_tagger` package and regression tests in `tests`. Existing launcher commands remain unchanged. Run all tests with:
+
+```bash
+python\python.exe -m unittest discover -s tests -v
+```
+
+The tests use temporary SQLite databases and image folders; they do not touch `data\tagger.db` or real image files.
 
 ### Filters (combinable)
 
@@ -309,7 +324,7 @@ data\archived\<time>\<character>\<group>[\<AI bucket>]\<filename>
 - "Preview archive" lists the count per target directory before anything moves; "Run archive" moves files with `_1` suffixes to avoid overwrites.
 - **Archive scope**: the archive toolbar lives under **More tools** on Tagging & export. Choose **All rows** (default) or **Current filter only** (that page's independent filter, `tagxShown`) before previewing or running an archive. Already-archived rows are skipped, with a count in the preview; the server also refuses moves whose source is inside the archive root.
 - "Undo last archive" restores a batch in place; every move is logged to `data\archived\_archive_log.jsonl`, and the latest batch remains undoable after a page reload.
-- Archiving updates `file` / `original_file` / `archived` / `archive_group` in SQLite inside a single transaction (and keeps the text log `data\archived\_archive_log.jsonl` for compatibility); undo restores both files and database state. If an image is ever missing, the card shows an "Image missing" label instead of a blank thumbnail.
+- Archiving journals each move and updates `file` / `original_file` / `archived` / `archive_group` in a per-item SQLite transaction; a database failure compensates the file and log. The compatibility log is `data\archived\_archive_log.jsonl`. Partial undo updates only files actually restored, leaving failed moves and their database/log records aligned. If an image is ever missing, the card shows an "Image missing" label instead of a blank thumbnail.
 
 Two common workflows:
 1. **Review then archive**: Tag raw → filter "Human: Unreviewed" → mark pass/reject → run archive (default: human decision).
