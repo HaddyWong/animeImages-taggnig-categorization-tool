@@ -312,6 +312,17 @@ body.light #close{background:rgba(255,255,255,.92);color:var(--fg);border-color:
 .fchip:hover{color:var(--accent);border-color:var(--accent)}
 .fchip.none{border-style:dashed;background:transparent}
 .chipkey{font-weight:700;color:var(--accent);margin-right:5px}
+/* ---- inline marking on the tagging-page preview tiles ---- */
+.chiprow .grow{margin-left:auto}
+.tile .thumb{height:162px;min-height:162px}
+.tile.s-pass{border-color:rgba(61,219,150,.5)}
+.tile.s-reject{border-color:rgba(243,119,139,.5)}
+.tile .acts{display:flex;gap:4px;padding:7px 8px;border-top:1px solid var(--border-soft);background:rgba(0,0,0,.07)}
+body.light .tile .acts{background:rgba(30,50,90,.025)}
+.tile .acts button{flex:1;min-width:0;height:26px;padding:0 2px;font-size:10.5px;font-weight:600;border-radius:7px}
+.tile .racts{display:flex;gap:3px;align-items:center;padding:6px 8px;border-top:1px solid var(--border-soft)}
+.tile .racts .k{font-size:10px;flex:none}
+.tile .racts button{flex:1;min-width:0;height:24px;padding:0 1px;font-size:10px;border-radius:6px}
 @media(max-width:1100px){.gallery-head{margin-left:16px;margin-right:16px}.gallery{padding:16px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}}
 
 @media(prefers-reduced-motion:reduce){
@@ -524,6 +535,16 @@ body.light #close{background:rgba(255,255,255,.92);color:var(--fg);border-color:
     <span class="grow"></span>
     <button id="gophoto" data-i18n="gx_gophoto">去相册管理筛选</button>
     <div class="chiprow" id="filterchips"></div>
+    <div class="chiprow" id="tagxbulk" style="display:none">
+      <span class="k" data-i18n="gx_bulk">批量标记（当前预览）</span>
+      <button class="fchip" id="gxbp" data-i18n="card_pass">通过</button>
+      <button class="fchip" id="gxbr" data-i18n="card_maybe">待定</button>
+      <button class="fchip" id="gxbx" data-i18n="card_reject">淘汰</button>
+      <button class="fchip" id="gxbc" data-i18n="gx_bulk_clear">清除人工标记</button>
+      <span class="grow"></span>
+      <button class="fchip none" id="gxclearfilters" data-i18n="gx_clear_filters">清除全部筛选</button>
+      <span class="k tip" data-i18n="gx_mark_hint">可在本页直接标记，与相册管理实时同步</span>
+    </div>
   </div>
   <div id="tagxgrid" class="gallery"></div>
 </div>
@@ -612,6 +633,8 @@ const I18N={
     gx_empty_raw:'raw 目录暂无待打标图片', gx_empty_export:'当前导出范围没有图片',
     gx_untagged:'未打标', gx_tip:'两个页面共用同一份数据，筛选条件在此页设置',
     gx_filters:'生效筛选', gx_nofilter:'未设置筛选条件（全部记录）',
+    gx_bulk:'批量标记（当前预览）', gx_bulk_clear:'清除人工标记', gx_clear_filters:'清除全部筛选',
+    gx_mark_hint:'可在本页直接标记，与相册管理实时同步',
     nav_photo:'相册管理', nav_tagx:'打标导出', nav_hist:'历史管理', nav_audit:'审计日志',
     side_title:'导航', side_icons:'切换 详细/仅图标 模式', refresh:'刷新', hist_count:'共 {n} 条',
     side_title:'侧边栏', side_tag:'打标', side_photo:'照片管理', side_exphist:'导出历史', side_audit:'审计日志',
@@ -706,6 +729,8 @@ const I18N={
     gx_empty_raw:'No images waiting in the raw folder', gx_empty_export:'No images in the current export scope',
     gx_untagged:'Untagged', gx_tip:'Both pages share one dataset; filters are set on this page',
     gx_filters:'Active filters', gx_nofilter:'No active filters (all records)',
+    gx_bulk:'Bulk mark (current preview)', gx_bulk_clear:'Clear manual marks', gx_clear_filters:'Clear all filters',
+    gx_mark_hint:'Mark here directly; changes sync with Photo management',
     nav_photo:'Photo management', nav_tagx:'Tagging & export', nav_hist:'History', nav_audit:'Audit log',
     side_title:'Navigation', side_icons:'Toggle detail / icon-only mode', refresh:'Refresh', hist_count:'{n} records',
     side_title:'Sidebar', side_tag:'Tagging', side_photo:'Photo management', side_exphist:'Export history', side_audit:'Audit log',
@@ -1050,7 +1075,7 @@ function exportCSV(){
   const n=scope==='all'?rows.length:shown.length;
   if(!confirm(t('exp_confirm',{n,scope:scope==='all'?t('exp_all'):t('exp_filtered')})))return;
   fetch('/api/export_csv',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({name,scope,ids:scope==='all'?[]:shown.map(r=>r.id),filters:currentFilters()})}).then(r=>r.json())
+    body:JSON.stringify({name,scope,ids:scope==='all'?[]:tagxList().map(r=>r.id),filters:currentFilters()})}).then(r=>r.json())
     .then(d=>{if(d.error)throw new Error(d.error);alert(t('export_ok',{n:d.count,path:d.path}));refreshCSVList();})
     .catch(e=>alert(t('export_fail',{err:e})));
 }
@@ -1468,6 +1493,19 @@ let rawFiles=[], tagxSrc='raw';
 try{if(localStorage.getItem('tagx_src')==='export')tagxSrc='export';}catch(e){}
 function exportScopeRows(){return $('expscope')&&$('expscope').value==='all'?rows:shown;}
 function exportScopeKey(){return $('expscope')&&$('expscope').value==='all'?'rows':'shown';}
+/* keep the export preview order stable while marking (rows get re-sorted on every state change) */
+let tagxOrderKey='', tagxOrder=[];
+function tagxList(){
+  const list=exportScopeRows(), kind=exportScopeKey();
+  const sig=kind+'|'+list.map(r=>String(r.id)).sort().join(',');
+  if(sig!==tagxOrderKey){tagxOrderKey=sig;tagxOrder=list.map(r=>String(r.id));}
+  const byId=new Map(list.map(r=>[String(r.id),r]));
+  return tagxOrder.map(id=>byId.get(id)).filter(Boolean);
+}
+function openTagxModal(i){
+  modalList=tagxList().slice(); modalIdx=i;
+  renderModal(); $('modal').classList.add('show');
+}
 function setTagxSrc(v){
   tagxSrc=v==='export'?'export':'raw';
   try{localStorage.setItem('tagx_src',tagxSrc);}catch(e){}
@@ -1512,9 +1550,40 @@ function renderGalleryHead(){
     ?t('gx_raw_hint',{n:rawFiles.length})
     :t('gx_export_hint',{n:exportScopeRows().length,scope:$('expscope').value==='all'?t('exp_all'):t('exp_filtered')});
   $('gophoto').style.display=tagxSrc==='export'?'':'none';
+  if($('tagxbulk'))$('tagxbulk').style.display=tagxSrc==='export'?'flex':'none';
+  if($('gxclearfilters'))$('gxclearfilters').style.display=(tagxSrc==='export'&&$('expscope').value!=='all')?'':'none';
   renderFilterChips();
 }
 function tileImg(p){return '/img?path='+encodeURIComponent(p)+'&thumb=1';}
+/* ---- marking from the tagging page: same applyState, keyed by row id (no index drift) ---- */
+function rowById(id){return rows.find(r=>String(r.id)===String(id));}
+function gxMark(id,val){
+  const r=rowById(id); if(!r)return;
+  applyState([r.id],{human_status:val},t('hint_marked',{val:t(HUMAN_KEY[val]||val)}));
+}
+function gxMarkRating(id,val){
+  const r=rowById(id); if(!r)return;
+  applyState([r.id],{human_rating:val},val?t('hint_rating',{val:t(RATING_KEY[val]||val)}):t('hint_rating_reset'));
+}
+function gxBulkMark(val){
+  const ids=tagxList().map(r=>r.id); if(!ids.length)return;
+  if(!confirm(t('bulk_confirm',{n:ids.length,val:t(HUMAN_KEY[val]||val)})))return;
+  applyState(ids,{human_status:val},t('hint_batch',{val:t(HUMAN_KEY[val]||val),n:ids.length}));
+}
+function gxBulkClear(){
+  const ids=tagxList().filter(r=>r.human_status).map(r=>r.id);
+  if(!ids.length)return;
+  if(!confirm(t('bulk_confirm_clear',{n:ids.length})))return;
+  applyState(ids,{human_status:''},t('hint_cleared',{n:ids.length}));
+}
+function clearTagxFilters(){
+  FILTER_CONTROLS.forEach(id=>{
+    const el=$(id); if(!el)return;
+    el.value='';
+    if(el.tagName==='SELECT'&&el.value)el.selectedIndex=0;
+  });
+  render();
+}
 function renderTagxGrid(){
   const g=$('tagxgrid'); if(!g)return;
   const miss='<span class="k">'+esc(t('img_missing'))+'</span>';
@@ -1525,14 +1594,24 @@ function renderTagxGrid(){
       <div class="tmeta"><div class="name" title="${esc(p)}">${esc(p.split(/[\\/]/).pop())}</div><div class="tline">${esc(t('gx_raw'))} · ${esc(t('gx_untagged'))}</div></div>
     </div>`).join('');
   }else{
-    const list=exportScopeRows(), kind=exportScopeKey();
+    const list=tagxList();
     if(!list.length){g.innerHTML='<div class="empty">'+esc(t('gx_empty_export'))+'</div>';return;}
     g.innerHTML=list.map((r,i)=>{
       const hc=r.human_status?`<span class="badge human ${humanCls(r.human_status)}">${esc(t(HUMAN_KEY[r.human_status]||r.human_status))}</span>`:'';
-      return `<div class="tile">
-      <div class="thumb" onclick="openModal(${i},'${kind}')"><img loading="lazy" src="${tileImg(r.file)}" onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','${miss}')"><span class="badge">${esc(r.rating||'—')}</span>${hc}</div>
+      const gid=esc(String(r.id));
+      const cls=r.human_status==='pass'?'s-pass':r.human_status==='reject'?'s-reject':'';
+      return `<div class="tile${cls?' '+cls:''}">
+      <div class="thumb" onclick="openTagxModal(${i})"><img loading="lazy" src="${tileImg(r.file)}" onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','${miss}')"><span class="badge">${esc(r.rating||'—')}</span>${hc}</div>
       <div class="tmeta"><div class="name" title="${esc(r.file)}">${esc(r.file.split(/[\\/]/).pop())}</div><div class="tline"><b>${esc(r.top_character||'—')}</b> · ${esc(r.rating||'—')}</div></div>
-    </div>`;
+      <div class="acts" title="${esc(t('gx_mark_hint'))}">
+        <button class="${r.human_status==='pass'?'sel ok':''}" onclick="gxMark('${gid}','pass')">${esc(t('card_pass'))}</button>
+        <button class="${r.human_status==='review'?'sel review':''}" onclick="gxMark('${gid}','review')">${esc(t('card_maybe'))}</button>
+        <button class="${r.human_status==='reject'?'sel reject':''}" onclick="gxMark('${gid}','reject')">${esc(t('card_reject'))}</button>
+      </div>
+      <div class="racts" title="${esc(t('manual_rating_title'))}">
+        ${RATING_BTN.map(([v,lab])=>`<button class="${r.rating===v?'sel '+lab:''}" onclick="gxMarkRating('${gid}','${v}')">${lab}</button>`).join('')}
+        <button class="${!r.human_rating?'sel':''}" onclick="gxMarkRating('${gid}','')" title="${esc(t('rating_reset_title'))}">↺</button>
+      </div></div>`;
     }).join('');
   }
 }
@@ -1553,6 +1632,11 @@ function renderModalRaw(){
 $('gxraw').onclick=()=>setTagxSrc('raw');
 $('gxexport').onclick=()=>setTagxSrc('export');
 $('gophoto').onclick=()=>{showView('photo');if(document.body.classList.contains('tidy'))$('tidy').click();$('q').focus();};
+$('gxbp').onclick=()=>gxBulkMark('pass');
+$('gxbr').onclick=()=>gxBulkMark('review');
+$('gxbx').onclick=()=>gxBulkMark('reject');
+$('gxbc').onclick=()=>gxBulkClear();
+$('gxclearfilters').onclick=()=>clearTagxFilters();
 $('expscope').addEventListener('change',()=>{renderGalleryHead();if(tagxSrc==='export')renderTagxGrid();});
 loadRawFiles().catch(()=>{});
 
