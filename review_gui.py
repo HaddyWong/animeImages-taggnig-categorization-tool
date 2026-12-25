@@ -146,9 +146,30 @@ input[type=text]{min-width:170px;cursor:text}
 #tagstatus{font-size:11px;color:var(--accent);max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .empty{color:var(--muted);text-align:center;padding:60px 20px}
 body.tidy .collapsible{display:none!important}
+#layout{display:flex;height:100vh}
+#maincol{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
+#maincol #grid{flex:1;overflow:auto;align-content:start}
+#sidewrap{flex:none;width:300px;min-width:230px;max-width:560px;display:flex;background:var(--panel);border-left:1px solid var(--border)}
+#sidewrap.hide{display:none}
+#sidedrag{width:6px;flex:none;cursor:col-resize;background:transparent}
+#sidedrag:hover{background:var(--accent)}
+#sidebar{flex:1;min-width:0;overflow:auto;padding:8px 10px 16px}
+.sidehead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.sidehead button{padding:2px 10px}
+details.side{border-bottom:1px solid var(--border);padding:6px 2px}
+details.side summary{cursor:pointer;font-weight:600;padding:5px 2px;list-style:none;user-select:none}
+details.side summary::-webkit-details-marker{display:none}
+details.side summary::before{content:'▸ '}
+details.side[open] summary::before{content:'▾ '}
+.sec{display:flex;flex-direction:column;gap:6px;padding:6px 2px 2px}
+.sec button{width:100%}
+.sec select{width:100%}
+#sideshow{position:fixed;top:12px;right:12px;z-index:20;padding:4px 10px}
 </style>
 </head>
 <body>
+<div id="layout">
+<div id="maincol">
 <header>
   <div class="bar">
     <h1 data-i18n="title">二次元数据集人工复核台</h1>
@@ -160,8 +181,6 @@ body.tidy .collapsible{display:none!important}
     <select id="servercsvs"><option value="" data-i18n="load_csv">导入服务器 CSV…</option></select>
     <button id="export" class="primary" data-i18n="export">导出复核 CSV</button>
     <button id="exportindex" data-i18n="export_index">导出三库索引</button>
-    <button id="exphist" data-i18n="exphist">导出历史</button>
-    <button id="auditbtn" data-i18n="auditbtn">审计日志</button>
     <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
     <span class="bar-sep"></span>
     <button id="tidy" data-i18n-title="tidy_title" data-i18n="tidy">隐藏工具栏</button>
@@ -243,72 +262,99 @@ body.tidy .collapsible{display:none!important}
     <button id="bsetrating" data-i18n="bsetrating">应用分级</button>
     <span class="k" id="hint"></span>
   </div>
-  <div class="bar collapsible">
-    <span class="bar-label" data-i18n="flow_label">流程</span>
-    <span class="k"><span data-i18n="raw_before">raw 待处理</span> <b id="rawcount">0</b> <span data-i18n="raw_after">张</span></span>
-    <button id="tagraw" data-i18n="tagraw">打标 raw 并载入</button>
-    <label class="k" id="gpulabel" style="display:none"><input type="checkbox" id="usegpu" checked> <span id="gpuname" data-i18n="gpu_accel">GPU 加速</span></label>
-    <span class="k" id="tagstatus"></span>
-    <button id="redetect" data-i18n-title="redetect_title" data-i18n="redetect">重检测 GPU</button>
-    <span class="bar-sep"></span>
-    <span class="k" data-i18n="archive_label">归档：</span>
-    <select id="archscope" data-i18n-title="arch_scope_title">
-      <option value="all" data-i18n="arch_all">全部记录</option>
-      <option value="filtered" data-i18n="arch_filtered">当前筛选</option>
-    </select>
-    <select id="ttime" data-i18n-title="ttime_title">
-      <option value="date" data-i18n="ttime_date">时间=日期</option>
-      <option value="batch" data-i18n="ttime_batch">时间=批次</option>
-    </select>
-    <span class="k" data-i18n="seg_label">归档层级：</span>
-    <select id="seg1" data-i18n-title="seg_title">
-      <option value="time" data-i18n="seg_time">时间</option>
-      <option value="character" data-i18n="seg_character">角色</option>
-      <option value="grade" data-i18n="seg_grade">人工判定</option>
-      <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
-      <option value="auto" data-i18n="seg_auto">自动判定</option>
-      <option value="ai" data-i18n="seg_ai">AI 生成</option>
-      <option value="" data-i18n="seg_none">无</option>
-    </select>
-    <select id="seg2" data-i18n-title="seg_title">
-      <option value="time" data-i18n="seg_time">时间</option>
-      <option value="character" selected data-i18n="seg_character">角色</option>
-      <option value="grade" data-i18n="seg_grade">人工判定</option>
-      <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
-      <option value="auto" data-i18n="seg_auto">自动判定</option>
-      <option value="ai" data-i18n="seg_ai">AI 生成</option>
-      <option value="" data-i18n="seg_none">无</option>
-    </select>
-    <select id="seg3" data-i18n-title="seg_title">
-      <option value="time" data-i18n="seg_time">时间</option>
-      <option value="character" data-i18n="seg_character">角色</option>
-      <option value="grade" selected data-i18n="seg_grade">人工判定</option>
-      <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
-      <option value="auto" data-i18n="seg_auto">自动判定</option>
-      <option value="ai" data-i18n="seg_ai">AI 生成</option>
-      <option value="" data-i18n="seg_none">无</option>
-    </select>
-    <select id="seg4" data-i18n-title="seg_title">
-      <option value="time" data-i18n="seg_time">时间</option>
-      <option value="character" data-i18n="seg_character">角色</option>
-      <option value="grade" data-i18n="seg_grade">人工判定</option>
-      <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
-      <option value="auto" data-i18n="seg_auto">自动判定</option>
-      <option value="ai" data-i18n="seg_ai">AI 生成</option>
-      <option value="" selected data-i18n="seg_none">无</option>
-    </select>
-    <label class="k"><input type="checkbox" id="incun"> <span data-i18n="incun">含未复核</span></label>
-    <button id="prevarch" data-i18n="prevarch">预览归档</button>
-    <button id="doarch" class="primary" data-i18n="doarch">执行归档</button>
-    <button id="undarch" disabled data-i18n="undarch">撤销上次归档</button>
-    <button id="openarch" data-i18n="openarch">打开归档目录</button>
-    <span class="bar-sep"></span>
-    <button id="impdata" data-i18n="impdata">导入外部数据</button>
-    <button id="dspanel" data-i18n="dspanel">批次管理</button>
-  </div>
 </header>
 <div id="archpanel"></div>
 <div id="grid"></div>
+</div>
+<div id="sidewrap">
+  <div id="sidedrag" title="拖动调整宽度 / drag to resize"></div>
+  <aside id="sidebar">
+    <div class="sidehead"><b data-i18n="side_title">侧边栏</b><button id="sidehide" data-i18n-title="side_hide_title">»</button></div>
+    <details class="side" open>
+      <summary><span data-i18n="side_tag">打标</span></summary>
+      <div class="sec">
+        <div class="k"><span data-i18n="raw_before">raw 待处理</span> <b id="rawcount">0</b> <span data-i18n="raw_after">张</span></div>
+        <button id="tagraw" data-i18n="tagraw">打标 raw 并载入</button>
+        <label class="k" id="gpulabel" style="display:none"><input type="checkbox" id="usegpu" checked> <span id="gpuname" data-i18n="gpu_accel">GPU 加速</span></label>
+        <div class="k" id="tagstatus"></div>
+        <button id="redetect" data-i18n-title="redetect_title" data-i18n="redetect">重检测 GPU</button>
+      </div>
+    </details>
+    <details class="side" open>
+      <summary><span data-i18n="side_photo">照片管理</span></summary>
+      <div class="sec">
+        <div class="k" data-i18n="archive_label">归档：</div>
+        <select id="archscope" data-i18n-title="arch_scope_title">
+          <option value="all" data-i18n="arch_all">全部记录</option>
+          <option value="filtered" data-i18n="arch_filtered">当前筛选</option>
+        </select>
+        <select id="ttime" data-i18n-title="ttime_title">
+          <option value="date" data-i18n="ttime_date">时间=日期</option>
+          <option value="batch" data-i18n="ttime_batch">时间=批次</option>
+        </select>
+        <div class="k" data-i18n="seg_label">归档层级：</div>
+        <select id="seg1" data-i18n-title="seg_title">
+          <option value="time" data-i18n="seg_time">时间</option>
+          <option value="character" data-i18n="seg_character">角色</option>
+          <option value="grade" data-i18n="seg_grade">人工判定</option>
+          <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
+          <option value="auto" data-i18n="seg_auto">自动判定</option>
+          <option value="ai" data-i18n="seg_ai">AI 生成</option>
+          <option value="" data-i18n="seg_none">无</option>
+        </select>
+        <select id="seg2" data-i18n-title="seg_title">
+          <option value="time" data-i18n="seg_time">时间</option>
+          <option value="character" selected data-i18n="seg_character">角色</option>
+          <option value="grade" data-i18n="seg_grade">人工判定</option>
+          <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
+          <option value="auto" data-i18n="seg_auto">自动判定</option>
+          <option value="ai" data-i18n="seg_ai">AI 生成</option>
+          <option value="" data-i18n="seg_none">无</option>
+        </select>
+        <select id="seg3" data-i18n-title="seg_title">
+          <option value="time" data-i18n="seg_time">时间</option>
+          <option value="character" data-i18n="seg_character">角色</option>
+          <option value="grade" selected data-i18n="seg_grade">人工判定</option>
+          <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
+          <option value="auto" data-i18n="seg_auto">自动判定</option>
+          <option value="ai" data-i18n="seg_ai">AI 生成</option>
+          <option value="" data-i18n="seg_none">无</option>
+        </select>
+        <select id="seg4" data-i18n-title="seg_title">
+          <option value="time" data-i18n="seg_time">时间</option>
+          <option value="character" data-i18n="seg_character">角色</option>
+          <option value="grade" data-i18n="seg_grade">人工判定</option>
+          <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
+          <option value="auto" data-i18n="seg_auto">自动判定</option>
+          <option value="ai" data-i18n="seg_ai">AI 生成</option>
+          <option value="" selected data-i18n="seg_none">无</option>
+        </select>
+        <label class="k"><input type="checkbox" id="incun"> <span data-i18n="incun">含未复核</span></label>
+        <button id="prevarch" data-i18n="prevarch">预览归档</button>
+        <button id="doarch" class="primary" data-i18n="doarch">执行归档</button>
+        <button id="undarch" disabled data-i18n="undarch">撤销上次归档</button>
+        <button id="openarch" data-i18n="openarch">打开归档目录</button>
+        <span class="bar-sep"></span>
+        <button id="impdata" data-i18n="impdata">导入外部数据</button>
+        <button id="dspanel" data-i18n="dspanel">批次管理</button>
+      </div>
+    </details>
+    <details class="side">
+      <summary><span data-i18n="side_exphist">导出历史</span></summary>
+      <div class="sec">
+        <button id="exphist" data-i18n="exphist">导出历史</button>
+      </div>
+    </details>
+    <details class="side">
+      <summary><span data-i18n="side_audit">审计日志</span></summary>
+      <div class="sec">
+        <button id="auditbtn" data-i18n="auditbtn">审计日志</button>
+      </div>
+    </details>
+  </aside>
+</div>
+</div>
+<div id="sideshow" style="display:none" data-i18n-title="side_show_title">◀</div>
 <div id="modal"><button id="close" data-i18n="close">关闭 (Esc)</button><div id="mcontent"><div id="mimgbox"><img id="mimg"></div><div id="minfo"><div id="mscroll"></div><div id="mfoot"></div></div></div></div>
 <script>
 window.__INIT_LANG__="%%INIT_LANG%%";
@@ -369,7 +415,9 @@ const I18N={
     exphist_del_confirm:'确认删除这条导出历史记录？（只删记录，不删磁盘上的 CSV 文件）',
     auditbtn:'审计日志', audit_h3:'操作审计日志（最近 300 条）', audit_empty:'暂无审计记录',
     col_time:'时间', col_file:'文件', col_scope:'范围', col_rows:'行数', col_acts:'操作', col_action:'操作', col_detail:'详情',
-    tidy:'隐藏工具栏', tidy_show:'显示工具栏', tidy_title:'折叠/展开筛选、批量与流程工具栏，只保留顶部常用按钮',
+    tidy:'隐藏工具栏', tidy_show:'显示工具栏', tidy_title:'折叠/展开筛选与批量工具栏，只保留顶部常用按钮',
+    side_title:'侧边栏', side_tag:'打标', side_photo:'照片管理', side_exphist:'导出历史', side_audit:'审计日志',
+    side_hide_title:'收起侧边栏', side_show_title:'展开侧边栏',
     exp_confirm:'确认导出 CSV：范围「{scope}」，共 {n} 条记录（会写入导出历史）。继续？',
     exp_confirm_idx:'确认导出三库索引（角色/风格/姿势 CSV，基于 {n} 条记录）。继续？',
     exp_confirm_merged:'确认合并导出 {n} 个批次（{names}）为 CSV？',
@@ -452,7 +500,9 @@ const I18N={
     exphist_del_confirm:'Delete this export history record? (only the record is removed; the CSV file stays on disk)',
     auditbtn:'Audit log', audit_h3:'Audit log (last 300)', audit_empty:'No audit entries yet',
     col_time:'Time', col_file:'File', col_scope:'Scope', col_rows:'Rows', col_acts:'Actions', col_action:'Action', col_detail:'Detail',
-    tidy:'Hide toolbars', tidy_show:'Show toolbars', tidy_title:'Collapse/expand the filter, bulk and pipeline toolbars, keeping only the top bar',
+    tidy:'Hide toolbars', tidy_show:'Show toolbars', tidy_title:'Collapse/expand the filter and bulk toolbars, keeping only the top bar',
+    side_title:'Sidebar', side_tag:'Tagging', side_photo:'Photo management', side_exphist:'Export history', side_audit:'Audit log',
+    side_hide_title:'Collapse sidebar', side_show_title:'Expand sidebar',
     exp_confirm:'Confirm CSV export: scope "{scope}", {n} rows (a history record will be written). Continue?',
     exp_confirm_idx:'Confirm exporting the 3-library index (character/style/pose CSVs, based on {n} rows). Continue?',
     exp_confirm_merged:'Confirm merging {n} batches ({names}) into one CSV?',
@@ -936,6 +986,29 @@ $('tidy').onclick=()=>{
   document.body.classList.toggle('tidy');
   $('tidy').textContent=document.body.classList.contains('tidy')?t('tidy_show'):t('tidy_hide');
 };
+
+/* ---- sidebar: collapse / drag-resize ---- */
+(function(){
+  const wrap=$('sidewrap'), show=$('sideshow');
+  try{
+    const w=parseInt(localStorage.getItem('side_width')||'300',10);
+    if(w>=230&&w<=560)wrap.style.width=w+'px';
+  }catch(e){}
+  $('sidehide').onclick=()=>{wrap.classList.add('hide');show.style.display='block';};
+  show.onclick=()=>{wrap.classList.remove('hide');show.style.display='none';};
+  let drag=false,sx=0,sw=0;
+  $('sidedrag').addEventListener('mousedown',e=>{drag=true;sx=e.clientX;sw=wrap.getBoundingClientRect().width;e.preventDefault();});
+  document.addEventListener('mousemove',e=>{
+    if(!drag)return;
+    const w=Math.max(230,Math.min(560,sw+(sx-e.clientX)));
+    wrap.style.width=w+'px';
+  });
+  document.addEventListener('mouseup',()=>{
+    if(!drag)return;
+    drag=false;
+    try{localStorage.setItem('side_width',String(parseInt(wrap.style.width,10)||300));}catch(e){}
+  });
+})();
 
 /* ---- dataset batches: import / training marks / merged export ---- */
 let datasets=[];
