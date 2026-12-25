@@ -47,7 +47,7 @@ echo [4/4] 正在从 %PYPI% 安装其余依赖...
 
 echo.
 echo [检查] 验证依赖导入...
-"%PY%" -c "import torch, torchvision, transformers, timm, PIL, huggingface_hub; print('OK torch', torch.__version__, 'transformers', transformers.__version__, 'PIL', PIL.__version__)" || goto :fail
+"%PY%" -c "import torch, torchvision, transformers, timm, PIL, pillow_heif, huggingface_hub; print('OK torch', torch.__version__, 'transformers', transformers.__version__, 'PIL', PIL.__version__)" || goto :fail
 
 echo.
 echo [完成] 依赖已就绪，双击 "启动复核台.bat" 或 "一键打标.bat" 即可使用。

@@ -24,6 +24,12 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from PIL import Image, ImageOps
 
+try:
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+except Exception:
+    pass
+
 BASE_DIR = Path(__file__).resolve().parent
 DEFAULT_DATA_DIR = BASE_DIR / "data"
 DEFAULT_TAG_DIR = DEFAULT_DATA_DIR / "tagged"
@@ -33,7 +39,10 @@ ARCHIVE_DIR = DEFAULT_DATA_DIR / "archived"
 ARCHIVE_LOG = ARCHIVE_DIR / "_archive_log.jsonl"
 GPU_INFO = {"backend": "cpu", "python": "", "torch": "", "detail": "未检测到可用 GPU 环境"}
 TAG_STATE = {"running": False, "lines": [], "out": "", "error": ""}
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+IMAGE_EXTS = {
+    ".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp",
+    ".tif", ".tiff", ".gif", ".avif", ".heic", ".heif",
+}
 SAFE_NAME = re.compile(r"^[A-Za-z0-9_\-\.]+$")
 LANG = "zh"
 

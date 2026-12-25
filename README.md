@@ -43,6 +43,8 @@ animeImages-taggnig-categorization-tool\
 > All script paths are resolved relative to their own location; there are no hardcoded drive letters. The entire folder is portable across Windows x64 machines.
 >
 > A fresh git clone already ships the folder skeleton (`.gitkeep` placeholders). Every `.bat` launcher and both Python scripts also create any missing `data\*` and `models\pixai-tagger-v1.0` directories automatically — no manual setup needed (you only need to supply the model weights and images).
+>
+> **Supported image formats**: `.jpg`, `.jpeg`, `.jfif`, `.png`, `.webp`, `.bmp`, `.tif`, `.tiff`, `.gif`, `.avif`, `.heic`, `.heif` (animated GIFs use the first frame only). HEIC/HEIF decoding is provided by `pillow-heif`, installed automatically with the other dependencies.
 
 ---
 
@@ -86,7 +88,7 @@ Double-click `安装依赖.bat` (Chinese) or `install_deps.bat` (English). It is
 | 5. Remaining dependencies | `https://pypi.org/simple` |
 | 6. Import self-check | prints torch / transformers / Pillow versions |
 
-Pinned versions: `torch==2.16.0+cpu`, `torchvision==0.29.2+cpu`, `transformers==5.27.1`, `timm==1.0.32`, `Pillow==13.0.0`, `numpy==2.5.5`, `huggingface_hub==2.8.0`, `safetensors==0.8.0`.
+Pinned versions: `torch==2.16.0+cpu`, `torchvision==0.29.2+cpu`, `transformers==5.27.1`, `timm==1.0.32`, `Pillow==13.0.0`, `pillow-heif==1.9.0`, `numpy==2.5.5`, `huggingface_hub==2.8.0`, `safetensors==0.8.0`.
 
 ---
 
@@ -331,6 +333,7 @@ Direct GPU command example (replace the interpreter path with your own GPU-enabl
 | Card shows "No score" | Corrupt file (e.g. mismatched extension) or decode failure; reject it |
 | Many `unknown` / `no_high_conf_character` | Cropping, occlusion or low resolution lowered character confidence; use manual review or CCIP character clustering later |
 | Unsure about a q/e boundary | Filter "Rating sanity = Borderline-conflict", check `\|e−q\|` and semantic tags, then decide visually |
+| HEIC / AVIF images are skipped | Make sure `pillow-heif` is installed (run `安装依赖.bat` / `install_deps.bat`); supported extensions are listed in Section 1 |
 | Does ComfyUI need a restart? | No. This is an independent preprocessing workflow; it registers no ComfyUI nodes and never modifies an existing ComfyUI installation |
 
 ---

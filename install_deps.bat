@@ -47,7 +47,7 @@ echo [4/4] Installing remaining dependencies from %PYPI% ...
 
 echo.
 echo [CHECK] Verifying imports...
-"%PY%" -c "import torch, torchvision, transformers, timm, PIL, huggingface_hub; print('OK torch', torch.__version__, 'transformers', transformers.__version__, 'PIL', PIL.__version__)" || goto :fail
+"%PY%" -c "import torch, torchvision, transformers, timm, PIL, pillow_heif, huggingface_hub; print('OK torch', torch.__version__, 'transformers', transformers.__version__, 'PIL', PIL.__version__)" || goto :fail
 
 echo.
 echo [DONE] Dependencies ready. Double-click "start_review.bat" or "tag_images.bat".

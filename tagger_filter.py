@@ -14,7 +14,16 @@ from pathlib import Path
 
 from PIL import Image, ImageOps
 
-IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp"}
+try:
+    import pillow_heif
+    pillow_heif.register_heif_opener()
+except Exception:
+    pass
+
+IMAGE_EXTS = {
+    ".jpg", ".jpeg", ".jfif", ".png", ".webp", ".bmp",
+    ".tif", ".tiff", ".gif", ".avif", ".heic", ".heif",
+}
 
 DEFAULT_THRESHOLDS = {
     "general": 0.35,

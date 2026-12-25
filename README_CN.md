@@ -43,6 +43,8 @@ animeImages-taggnig-categorization-tool\
 > 所有脚本路径均基于自身所在目录，不含硬编码盘符，整个文件夹可拷到任意 Windows x64 电脑使用。
 >
 > 新克隆的仓库已通过 `.gitkeep` 自带完整空目录骨架；任意 bat 启动脚本与两个 Python 脚本也会自动补齐缺失的 `data\*` 与 `models\pixai-tagger-v1.0` 目录，无需手动创建（只需自行放入模型权重与待打标图片）。
+>
+> **支持的图片格式**：`.jpg`、`.jpeg`、`.jfif`、`.png`、`.webp`、`.bmp`、`.tif`、`.tiff`、`.gif`、`.avif`、`.heic`、`.heif`（动态 GIF 只取第一帧）。HEIC/HEIF 解码由 `pillow-heif` 提供，随依赖一起自动安装。
 
 ---
 
@@ -87,7 +89,7 @@ animeImages-taggnig-categorization-tool\
 | 5. 其余依赖 | `https://pypi.org/simple` |
 | 6. import 自检 | 打印 torch / transformers / Pillow 版本 |
 
-锁定版本：`torch==2.16.0+cpu`、`torchvision==0.29.2+cpu`、`transformers==5.27.1`、`timm==1.0.32`、`Pillow==13.0.0`、`numpy==2.5.5`、`huggingface_hub==2.8.0`、`safetensors==0.8.0`。
+锁定版本：`torch==2.16.0+cpu`、`torchvision==0.29.2+cpu`、`transformers==5.27.1`、`timm==1.0.32`、`Pillow==13.0.0`、`pillow-heif==1.9.0`、`numpy==2.5.5`、`huggingface_hub==2.8.0`、`safetensors==0.8.0`。
 
 ---
 
@@ -337,6 +339,7 @@ data\archived\<时间>\<角色>\<分组>[\<AI 归属>]\<文件名>
 | 卡片显示「无分数」 | 图片损坏（如扩展名与真实格式不符）或解码失败，需剔除 |
 | 角色大量 `unknown` / `no_high_conf_character` | 裁切、遮挡、低清导致具名角色置信度不足，用人工复核或后续 CCIP 同角色聚类补齐 |
 | 分级 q/e 拿不准 | 用「分级判定=边界冲突」筛出，按 `\|e−q\|` 差值与语义标签核对，最终看图定档 |
+| HEIC / AVIF 图片被跳过 | 确认已安装 `pillow-heif`（重跑 `安装依赖.bat` / `install_deps.bat`）；支持格式见第 1 节 |
 | 是否需要重启 ComfyUI | 不需要。本工具是独立 Python 预处理流程，不注册 ComfyUI 节点、不修改已有 ComfyUI 环境 |
 
 ---
