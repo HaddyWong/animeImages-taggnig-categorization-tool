@@ -27,6 +27,7 @@ animeImages-taggnig-categorization-tool\
 ├── requirements.txt       Official PyPI dependencies (pinned versions)
 ├── requirements_torch.txt PyTorch official CPU-index dependencies
 ├── tagger_filter.py       Main tagging and confidence-filtering script
+├── backfill_from_archive.py  Restore human review fields into a re-tagged CSV from archive folders
 ├── review_gui.py          Local review workbench (stdlib HTTP server + single-page frontend)
 ├── tagger_thresholds.json Balanced-profile thresholds, editable without re-running the model
 ├── gpu_python.txt         Optional: manual path(s) to a Python with GPU-enabled torch
@@ -299,6 +300,18 @@ data\archived\<time>\<character>\<group>[\<AI bucket>]\<filename>
 Two common workflows:
 1. **Review then archive**: Tag raw → filter "Human: Unreviewed" → mark pass/reject → run archive (default: human decision).
 2. **Quick rating-only sort**: Tag raw → group = `Rating s/q/e` → check "Include unreviewed" (optionally "Split by AI generation") → run archive.
+
+### Re-tagging archived images and restoring human decisions
+
+Because `tagger_filter.py --input` accepts any directory, you can rebuild one complete CSV from the archive tree without moving files back to `raw`:
+
+```bash
+"<path-to-GPU-python>\python.exe" tagger_filter.py \
+  --input "data\archived" --out "data\tagged\all_archived.csv" --device cuda
+python\python.exe backfill_from_archive.py --csv "data\tagged\all_archived.csv"
+```
+
+`backfill_from_archive.py` reads `<time>\<character>\<group>[/<ai_group>]\<file>` to restore `human_status` (通过/待定/剔除 → pass/review/reject), carries over `human_rating` and `human_note` from older CSVs via `_archive_log.jsonl`, and appends `archive_group`. It is idempotent and backs up the original CSV once to `data\review\<stem>_pre_backfill.csv`.
 
 ---
 

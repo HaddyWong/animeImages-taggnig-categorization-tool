@@ -27,6 +27,7 @@ animeImages-taggnig-categorization-tool\
 ├── requirements.txt       官方 PyPI 依赖清单（锁定版本）
 ├── requirements_torch.txt PyTorch 官方 CPU 源依赖清单
 ├── tagger_filter.py       打标与置信度筛选主脚本
+├── backfill_from_archive.py  从归档目录回填人工判定到重新打标的 CSV
 ├── review_gui.py          本地复核台（Python 标准库 HTTP 服务 + 单页前端）
 ├── tagger_thresholds.json 均衡档阈值配置，可调而不必重跑模型
 ├── gpu_python.txt         可选：手动指定带 GPU 版 torch 的 Python 路径
@@ -305,6 +306,18 @@ data\archived\<时间>\<角色>\<分组>[\<AI 归属>]\<文件名>
 两种典型用法：
 1. **人工复核后归档**：打标 raw → 筛「人工：未复核」逐张或一键通过/剔除 → 执行归档（默认按人工判定分组）。
 2. **只按分级快速归档**：打标 raw → 分组选「分级 s/q/e」、勾「含未复核」（可再勾「区分 AI 生成」）→ 执行归档。
+
+### 对归档图整批重打并回填人工判定
+
+`tagger_filter.py --input` 接受任意目录，因此无需把图片搬回 `raw`，可直接对归档目录重打生成一份完整 CSV：
+
+```bash
+"<GPU Python 路径>\python.exe" tagger_filter.py ^
+  --input "data\archived" --out "data\tagged\all_archived.csv" --device cuda
+python\python.exe backfill_from_archive.py --csv "data\tagged\all_archived.csv"
+```
+
+`backfill_from_archive.py` 按 `<时间>\<角色>\<分组>[/<AI归属>]\<文件名>` 回填 `human_status`（通过/待定/剔除 → pass/review/reject），通过 `_archive_log.jsonl` 从旧 CSV 继承 `human_rating` 与 `human_note`，并追加 `archive_group` 列。脚本幂等，首次运行会把原 CSV 备份到 `data\review\<原名>_pre_backfill.csv`。
 
 ---
 
