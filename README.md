@@ -274,9 +274,9 @@ These labels originate from Danbooru community annotations, generalize poorly to
 
 ### One-click marking and keyboard shortcuts
 
-- Card footer: **Pass / Maybe / Reject**.
-- Bulk buttons (act on current filter only): **Pass all (A)**, **Reject all (D)**, **Clear human marks**, **Undo last bulk** (up to 20 steps).
-- Click a thumbnail for the full-size modal, which includes a "Rating sanity" bar and "AI signal" details. Shortcuts: **A/1 pass, S/2 maybe, D/3 reject, ←/→ previous/next image, Esc close**. Marking auto-advances to the next image for rapid triage.
+- On Tagging & export → **Export scope**, each tile has **Pass / Maybe / Reject** keys and rating s/q/e/reset keys, plus a bulk-marking row above the preview.
+- Bulk buttons in Photo management's **More tools** row (current filter only): **Pass all (A)**, **Reject all (D)**, **Clear human marks**, **Undo last bulk** (up to 20 steps).
+- Click a thumbnail on Tagging & export for the full-size modal with **Pass / Maybe / Reject**, rating overrides, a "Rating sanity" bar and "AI signal" details. Shortcuts: **A/1 pass, S/2 maybe, D/3 reject, ←/→ previous/next image, Esc close**; marking auto-advances for rapid triage. The Photo management dialog is view-only.
 
 ### Export
 
@@ -339,7 +339,7 @@ The right side of the **Tagging & export** toolbar offers **Import external data
 - **Four pages**: Photo management (home: filters, bulk review, image grid, archive), Tagging & export (raw tagging/GPU, CSV & 3-library export, external import, batch manager), History (full-page export history table), Audit log (full-page table) — switched via a left navigation sidebar with fade-in transitions.
 - **Navigation sidebar**: toggle between detail and icon-only modes (the »/« button, remembered across sessions); when expanded its left edge drags to resize (150–380px, width remembered).
 - **Motion**: view fade/slide transitions, panel slide-in, button/card transitions with press feedback, card hover lift, dialog fade-in.
-- **Detail dialog**: fixed at about 88% of the screen with the image fitted adaptively; the right-side action buttons (rating / pass / maybe / reject / navigation) stay in the same spot for every photo.
+- **Detail dialog**: fixed at about 88% of the screen with the image fitted adaptively; on Tagging & export the right-side action buttons (rating / pass / maybe / reject / navigation) stay in the same spot for every photo, while the Photo management dialog is view-only.
 - **Panel closing**: archive preview, import, batch manager, export history and audit log panels keep their Close button pinned at the panel's top-right corner, always visible; Esc closes them too.
 - **Confirmation dialogs**: every bulk action (pass all / reject all / apply rating / clear marks / mark batch trained) asks for confirmation and shows how many images it will touch; mistakes can be undone via *Undo last bulk*.
 - **Filter granularity**: rating filter gains a *No rating* option; new filters for general tag-count range (min / max) and updated-date range (from / to) also apply to *export current filter*.
@@ -351,18 +351,18 @@ The right side of the **Tagging & export** toolbar offers **Import external data
 
 ### Page responsibilities (both pages show photos)
 
-The two pages are split by image lifecycle so filters and marking actions no longer overlap:
+Photo management is a simple browsing / management view; filtering, marking, training and export live on Tagging & export:
 
 | Page | Data | Owns | Photo wall |
 |---|---|---|---|
-| Photo management | Images already in the library (SQLite / CSV) | Filters, human decisions & rating overrides, bulk marking, archive / undo, per-image review dialog | Full cards (current filter), with marking actions on the cards |
-| Tagging & export | Pre-ingest raw queue + outgoing export scope | Raw tagging / GPU, external import, batch manager & training marks, CSV / 3-library export | Compact tiles, switchable between **Raw queue** and **Export scope**; export-scope tiles can be marked directly |
+| Photo management | Images already in the library (SQLite / CSV) | Basic filters (auto/human status, rating, AI signal, archive, search, tag count, date), browsing, archive / undo, a collapsed bulk-review toolbar | Full cards (current filter), view only; clicking opens a larger image with details, no marking controls |
+| Tagging & export | Pre-ingest raw queue + outgoing export scope | Training-status / batch filters and search, raw tagging / GPU, external import, batch manager & training marks, human decisions & rating overrides, bulk marking, CSV / 3-library export | Compact tiles, **Export scope** by default, switchable to **Raw queue**; export-scope tiles can be marked directly |
 
-- **One filter state only**: the controls live on Photo management. Tagging & export shows the active conditions as **Active filters** chips; clicking a chip jumps back to the matching control instead of duplicating a second filter state. **Clear all filters** on the tagging page clears them in place, without switching pages.
+- **Filters split by scope, one shared state**: Photo management keeps only basic filters; training status, batch and export-scope search live on the new filter bar on Tagging & export. Both sets write into the same filter state. Tagging & export shows the active conditions as **Active filters** chips — clicking a chip focuses the matching control (no page switch for controls on the same page) — and **Clear all filters** clears them in place.
+- **Marking lives on Tagging & export**: image-level decisions / rating overrides are done with the pass/maybe/reject keys and s/q/e/reset keys on preview tiles, in the detail dialog (A/S/D shortcuts), or via the bulk-marking row above the preview. Everything goes through the same `applyState`, keyed by image id instead of array index. Photo management cards and its detail dialog are view-only; both walls share the same `rows`, so any change refreshes both. Batch-level training marks remain in the batch manager only.
+- **Raw images cannot be marked**: they are not in the database yet, so their dialog only shows the image and paging controls, with a hint to run **Tag raw & load** first. Once tagging finishes the wall switches to **Export scope**, which is also the default when entering the page, so any photo you open there can be marked.
 - **What you see is what you export**: "Current filter only" passes the exact image ids shown on the page to the server, instead of re-implementing the filter once in JS and once in SQL. Batch filters, IP/status search, AI signals and rating verdicts can no longer disagree between the page and the CSV. The **Export scope** wall mirrors the export exactly.
-- **Marking works on both pages**: image-level decisions / rating overrides are available on Photo management (full cards + dialog shortcuts) and on Tagging & export (pass/maybe/reject keys, rating s/q/e/reset keys, detail dialog, and a bulk-marking row above the export preview). Everything goes through the same `applyState`, keyed by image id instead of array index; both walls share the same `rows`, so any change refreshes both. Batch-level training marks remain in the batch manager only.
-- **Stable preview order**: Photo management sorts un-reviewed images first (a work queue), while the Tagging & export scope keeps its order when you mark, so tiles never jump. That same order drives the detail dialog, bulk marking and the exported ids.
-- **Closed loop**: after raw tagging finishes the wall switches to **Export scope** so the newly ingested photos are visible immediately; **Filter in Photo management** jumps back to review.
+- **Stable preview order**: the export scope keeps its order when you mark, so tiles never jump. That same order drives the detail dialog, bulk marking and the exported ids.
 
 The database schema is upgraded to v2: a new `datasets` table plus `images.dataset` / `images.trained` columns. Existing databases migrate automatically on first connect; all pre-existing rows land in the `own` batch as untrained.
 

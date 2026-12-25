@@ -300,7 +300,7 @@ body.light #close{background:rgba(255,255,255,.92);color:var(--fg);border-color:
 .gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(174px,1fr));gap:14px;padding:16px 24px 60px;align-items:start}
 .tile{background:var(--card);border:1px solid var(--border-soft);border-radius:12px;overflow:hidden;box-shadow:0 3px 10px rgba(0,0,0,.12);transition:transform .16s,border-color .16s,box-shadow .16s}
 .tile:hover{transform:translateY(-2px);border-color:var(--border);box-shadow:var(--shadow)}
-.tile .thumb{height:190px;min-height:190px;padding:5px}
+.tile .thumb{height:162px;min-height:162px;padding:5px}
 .tile .badge{top:7px;left:7px;font-size:10px;padding:2px 7px}
 .tile .badge.human{right:7px}
 .tmeta{padding:8px 10px 10px;display:flex;flex-direction:column;gap:3px}
@@ -314,7 +314,6 @@ body.light #close{background:rgba(255,255,255,.92);color:var(--fg);border-color:
 .chipkey{font-weight:700;color:var(--accent);margin-right:5px}
 /* ---- inline marking on the tagging-page preview tiles ---- */
 .chiprow .grow{margin-left:auto}
-.tile .thumb{height:162px;min-height:162px}
 .tile.s-pass{border-color:rgba(61,219,150,.5)}
 .tile.s-reject{border-color:rgba(243,119,139,.5)}
 .tile .acts{display:flex;gap:4px;padding:7px 8px;border-top:1px solid var(--border-soft);background:rgba(0,0,0,.07)}
@@ -406,14 +405,6 @@ body.light .tile .acts{background:rgba(30,50,90,.025)}
       <option value="" data-i18n="arc_all">全部归档状态</option>
       <option value="unarchived" data-i18n="arc_unarchived">未归档</option>
       <option value="archived" data-i18n="arc_archived">已归档</option>
-    </select>
-    <select id="trd" data-i18n-title="trd_title">
-      <option value="" data-i18n="trd_all">全部训练状态</option>
-      <option value="untrained" data-i18n="trd_untrained">未训练</option>
-      <option value="trained" data-i18n="trd_trained">已训练</option>
-    </select>
-    <select id="dssel" data-i18n-title="ds_title">
-      <option value="" data-i18n="ds_all">全部批次</option>
     </select>
     <input type="number" id="tcmin" min="0" style="width:92px" data-i18n-ph="tc_ph" data-i18n-title="tc_title">
     <input type="number" id="tcmax" min="0" style="width:64px" data-i18n-title="tcmax_title">
@@ -524,6 +515,19 @@ body.light .tile .acts{background:rgba(30,50,90,.025)}
     <button id="exportindex" data-i18n="export_index">导出三库索引</button>
     <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
   </div>
+  <div class="bar" id="tagxfilter">
+    <span class="bar-label" data-i18n="filter_label">筛选</span>
+    <input type="text" id="tagxq" data-i18n-ph="search">
+    <select id="trd" data-i18n-title="trd_title">
+      <option value="" data-i18n="trd_all">全部训练状态</option>
+      <option value="untrained" data-i18n="trd_untrained">未训练</option>
+      <option value="trained" data-i18n="trd_trained">已训练</option>
+    </select>
+    <select id="dssel" data-i18n-title="ds_title">
+      <option value="" data-i18n="ds_all">全部批次</option>
+    </select>
+    <span class="k tip" data-i18n="gx_filter_hint">作用于导出范围与预览</span>
+  </div>
   <div id="tagxpanel" class="panelbox"></div>
   <div class="gallery-head">
     <span class="bar-label" data-i18n="gx_gallery">照片预览</span>
@@ -568,9 +572,16 @@ body.light .tile .acts{background:rgba(30,50,90,.025)}
 <div id="modal"><button id="close" data-i18n="close">关闭 (Esc)</button><div id="mcontent"><div id="mimgbox"><img id="mimg"></div><div id="minfo"><div id="mscroll"></div><div id="mfoot"></div></div></div></div>
 <script>
 window.__INIT_LANG__="%%INIT_LANG%%";
-let rows=[], cols=[], shown=[], modalList=[], modalIdx=-1, undoStack=[], dbSummaryData={}, lastStateBatch='';
+let rows=[], cols=[], shown=[], modalList=[], modalIdx=-1, undoStack=[], dbSummaryData={}, lastStateBatch='', modalCanMark=false;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+/* DOM-based image fallback: inline HTML inside an onerror attribute breaks on nested quotes */
+function imgError(el){
+  el.style.display='none';
+  const s=document.createElement('span'); s.className='k'; s.textContent=t('img_missing');
+  el.parentNode.appendChild(s);
+}
+function syncTagxQ(){const q=$('q'),tq=$('tagxq');if(q&&tq&&tq.value!==q.value)tq.value=q.value;}
 let LANG=window.__INIT_LANG__||'zh';
 try{const saved=localStorage.getItem('tagger_lang');if(saved==='zh'||saved==='en')LANG=saved;}catch(e){}
 const I18N={
@@ -629,12 +640,13 @@ const I18N={
     adv_more:'更多工具', adv_less:'收起工具', adv_title:'展开/收起批量与归档工具',
     gx_in:'入库 / 打标', gx_out:'出库 / 导出', gx_gallery:'照片预览', gx_raw:'待打标 raw', gx_export:'导出范围预览',
     gx_raw_hint:'raw 目录等待打标：{n} 张（最多预览 200 张）', gx_export_hint:'即将导出：{n} 张 · {scope}',
-    gx_photo_hint:'当前筛选 {n} 张 · 点图片进入逐张复核', gx_gophoto:'去相册管理筛选',
+    gx_photo_hint:'当前筛选 {n} 张 · 点图片查看大图与详情', gx_gophoto:'去相册管理筛选',
     gx_empty_raw:'raw 目录暂无待打标图片', gx_empty_export:'当前导出范围没有图片',
-    gx_untagged:'未打标', gx_tip:'两个页面共用同一份数据，筛选条件在此页设置',
+    gx_untagged:'未打标', gx_tip:'两页共用同一份数据；基础筛选在此页，训练/批次筛选在打标导出',
     gx_filters:'生效筛选', gx_nofilter:'未设置筛选条件（全部记录）',
     gx_bulk:'批量标记（当前预览）', gx_bulk_clear:'清除人工标记', gx_clear_filters:'清除全部筛选',
-    gx_mark_hint:'可在本页直接标记，与相册管理实时同步',
+    gx_mark_hint:'可在本页直接标记，与相册管理实时同步', gx_filter_hint:'作用于导出范围与预览',
+    gx_raw_modal_tip:'raw 图片尚未入库；点「打标 raw 并载入」后，可在导出范围预览里标记',
     nav_photo:'相册管理', nav_tagx:'打标导出', nav_hist:'历史管理', nav_audit:'审计日志',
     side_title:'导航', side_icons:'切换 详细/仅图标 模式', refresh:'刷新', hist_count:'共 {n} 条',
     side_title:'侧边栏', side_tag:'打标', side_photo:'照片管理', side_exphist:'导出历史', side_audit:'审计日志',
@@ -725,12 +737,13 @@ const I18N={
     adv_more:'More tools', adv_less:'Hide tools', adv_title:'Expand/collapse bulk and archive tools',
     gx_in:'Ingest / Tagging', gx_out:'Output / Export', gx_gallery:'Photo preview', gx_raw:'Raw queue', gx_export:'Export scope',
     gx_raw_hint:'{n} raw images waiting for tagging (preview capped at 200)', gx_export_hint:'Ready to export: {n} · {scope}',
-    gx_photo_hint:'{n} in current filter · click a photo to review', gx_gophoto:'Filter in Photo management',
+    gx_photo_hint:'{n} in current filter · click a photo for a larger view', gx_gophoto:'Filter in Photo management',
     gx_empty_raw:'No images waiting in the raw folder', gx_empty_export:'No images in the current export scope',
-    gx_untagged:'Untagged', gx_tip:'Both pages share one dataset; filters are set on this page',
+    gx_untagged:'Untagged', gx_tip:'Both pages share one dataset; basic filters here, training/batch filters on Tagging & export',
     gx_filters:'Active filters', gx_nofilter:'No active filters (all records)',
     gx_bulk:'Bulk mark (current preview)', gx_bulk_clear:'Clear manual marks', gx_clear_filters:'Clear all filters',
-    gx_mark_hint:'Mark here directly; changes sync with Photo management',
+    gx_mark_hint:'Mark here directly; changes sync with Photo management', gx_filter_hint:'Applies to export scope and preview',
+    gx_raw_modal_tip:'Raw images are not in the library yet; run "Tag raw & load" to mark them in Export scope',
     nav_photo:'Photo management', nav_tagx:'Tagging & export', nav_hist:'History', nav_audit:'Audit log',
     side_title:'Navigation', side_icons:'Toggle detail / icon-only mode', refresh:'Refresh', hist_count:'{n} records',
     side_title:'Sidebar', side_tag:'Tagging', side_photo:'Photo management', side_exphist:'Export history', side_audit:'Audit log',
@@ -905,6 +918,7 @@ function filtered(){
 }
 function statusOf(r){return r.human_status || r.status || '';}
 function render(){
+  syncTagxQ();
   shown=filtered();
   renderGalleryHead();
   if(curView==='tagx'&&tagxSrc==='export')renderTagxGrid();
@@ -927,7 +941,7 @@ function render(){
     const hc=r.human_status?`<span class="badge human ${humanCls(r.human_status)}" title="${esc(t('human_badge_title'))}">${LANG==='zh'?'人工:':''}${esc(t(HUMAN_KEY[r.human_status]||r.human_status))}</span>`:'';
     const ri=ratingInfo(r), ai=aiInfo(r), src='/img?path='+encodeURIComponent(r.file)+'&thumb=1';
     return `<div class="card s-${cls}" data-i="${i}">
-      <div class="thumb" onclick="openModal(${i})"><img loading="lazy" src="${src}" onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','<span class=k>${esc(t('img_missing'))}</span>')">${ac}${hc}</div>
+      <div class="thumb" onclick="openModal(${i})"><img loading="lazy" src="${src}" onerror="imgError(this)">${ac}${hc}</div>
       <div class="meta">
         <div class="name" title="${esc(r.file)}">${esc(r.file.split(/[\\/]/).pop())}</div>
         <div class="line"><span class="k">${esc(t('card_char'))}</span><span class="v">${esc(r.top_character||'—')}</span><span class="score">${esc(r.char_score||'')}</span></div>
@@ -939,16 +953,7 @@ function render(){
         <div class="tags" title="${esc(r.general_tags)}">${esc(r.general_tags||'')}</div>
         ${r.reasons?`<div class="reason">${esc(r.reasons)}</div>`:''}
       </div>
-      <div class="acts">
-        <button class="${r.human_status==='pass'?'sel ok':''}" onclick="mark(${i},'pass')" title="${esc(t('shortcut_a'))}">${esc(t('card_pass'))}</button>
-        <button class="${r.human_status==='review'?'sel review':''}" onclick="mark(${i},'review')" title="${esc(t('shortcut_s'))}">${esc(t('card_maybe'))}</button>
-        <button class="${r.human_status==='reject'?'sel reject':''}" onclick="mark(${i},'reject')" title="${esc(t('shortcut_d'))}">${esc(t('card_reject'))}</button>
-      </div>
-      <div class="racts" title="${esc(t('manual_rating_title'))}">
-        <span class="k">${esc(t('card_manual_rating'))}</span>
-        ${RATING_BTN.map(([v,lab])=>`<button class="${r.rating===v?'sel '+lab:''}" onclick="markRating(${i},'${v}')">${lab}</button>`).join('')}
-        <button class="${!r.human_rating?'sel':''}" onclick="markRating(${i},'')" title="${esc(t('rating_reset_title'))}">${esc(t('rating_auto'))}</button>
-      </div></div>`;
+    </div>`;
   }).join('');
 }
 async function applyState(ids,fields,hint){
@@ -970,14 +975,6 @@ async function applyState(ids,fields,hint){
     $('hint').textContent=hint;
     render();
   }catch(e){alert(String(e));}
-}
-function mark(i,val){
-  const r=shown[i]; if(!r)return;
-  applyState([r.id],{human_status:val},t('hint_marked',{val:t(HUMAN_KEY[val]||val)}));
-}
-function markRating(i,val){
-  const r=shown[i]; if(!r)return;
-  applyState([r.id],{human_rating:val},val?t('hint_rating',{val:t(RATING_KEY[val]||val)}):t('hint_rating_reset'));
 }
 function batchMark(val){
   if(!shown.length)return;
@@ -1007,7 +1004,7 @@ async function undo(){
   }catch(e){alert(String(e));}
 }
 function openModal(i,list){
-  modalList=(list==='rows'?rows:shown).slice(); modalIdx=i;
+  modalList=(list==='rows'?rows:shown).slice(); modalIdx=i; modalCanMark=false;
   renderModal();
   $('modal').classList.add('show');
 }
@@ -1037,7 +1034,7 @@ function renderModal(){
     <div class="rline">ai-generated <b>${ai.g.toFixed(3)}</b> · ai-assisted <b>${ai.a.toFixed(3)}</b><br>official_art <b>${ai.o.toFixed(3)}</b> · photo_(medium) <b>${ai.p.toFixed(3)}</b></div>
     <div class="judge ${ai.cls}" style="margin:6px 0">${esc(t(AI_KEY[ai.sig]))}${esc(t('modal_ai_note'))}</div>`;
   $('mscroll').innerHTML=html;
-  $('mfoot').innerHTML=`<div id="mrating" title="${esc(t('manual_rating_title'))}">
+  $('mfoot').innerHTML=(modalCanMark?`<div id="mrating" title="${esc(t('manual_rating_title'))}">
     <span class="k">${esc(t('modal_rating_override'))}</span>
     ${RATING_BTN.map(([v,lab])=>`<button class="${r.rating===v?'sel '+lab:''}" onclick="modalRating('${v}')">${lab}</button>`).join('')}
     <button class="${!r.human_rating?'sel':''}" onclick="modalRating('')" title="${esc(t('rating_reset_title'))}">${esc(t('rating_auto'))}</button>
@@ -1046,19 +1043,21 @@ function renderModal(){
     <button class="${r.human_status==='pass'?'sel ok':''}" onclick="modalMark('pass')">${esc(t('modal_pass'))}</button>
     <button class="${r.human_status==='review'?'sel review':''}" onclick="modalMark('review')">${esc(t('modal_maybe'))}</button>
     <button class="${r.human_status==='reject'?'sel reject':''}" onclick="modalMark('reject')">${esc(t('modal_reject'))}</button>
-  </div><div id="mnav">
+  </div>`:'')+`<div id="mnav">
     <button onclick="modalStep(-1)">${esc(t('modal_prev'))}</button>
     <span class="k" style="align-self:center">${modalIdx+1} / ${modalList.length}</span>
     <button onclick="modalStep(1)">${esc(t('modal_next'))}</button>
   </div>`;
 }
 function modalMark(val){
+  if(!modalCanMark)return;
   const r=modalList[modalIdx]; if(!r)return;
   applyState([r.id],{human_status:val},t('hint_marked',{val:t(HUMAN_KEY[val]||val)}))
     .then(()=>{if($('modal').classList.contains('show'))renderModal();});
   modalStep(1);
 }
 function modalRating(val){
+  if(!modalCanMark)return;
   const r=modalList[modalIdx]; if(!r)return;
   applyState([r.id],{human_rating:val},val?t('hint_rating',{val:t(RATING_KEY[val]||val)}):t('hint_rating_reset'))
     .then(()=>{if($('modal').classList.contains('show'))renderModal();});
@@ -1472,9 +1471,9 @@ document.addEventListener('keydown',e=>{
       return;
     }
     const k=e.key.toLowerCase();
-    if(k==='a'||k==='1'){e.preventDefault();modalMark('pass');}
-    else if(k==='d'||k==='3'){e.preventDefault();modalMark('reject');}
-    else if(k==='s'||k==='2'){e.preventDefault();modalMark('review');}
+    if(modalCanMark&&(k==='a'||k==='1')){e.preventDefault();modalMark('pass');}
+    else if(modalCanMark&&(k==='d'||k==='3')){e.preventDefault();modalMark('reject');}
+    else if(modalCanMark&&(k==='s'||k==='2')){e.preventDefault();modalMark('review');}
     else if(e.key==='ArrowRight'){e.preventDefault();modalStep(1);}
     else if(e.key==='ArrowLeft'){e.preventDefault();modalStep(-1);}
   }
@@ -1489,8 +1488,8 @@ fetch('/api/history').then(r=>r.json()).then(d=>{
 }).catch(()=>{});
 
 /* ---- page split: Photo management = in-library review, Tagging & export = ingest/output ---- */
-let rawFiles=[], tagxSrc='raw';
-try{if(localStorage.getItem('tagx_src')==='export')tagxSrc='export';}catch(e){}
+let rawFiles=[], tagxSrc='export';
+try{const s=localStorage.getItem('tagx_src');if(s==='raw'||s==='export')tagxSrc=s;}catch(e){}
 function exportScopeRows(){return $('expscope')&&$('expscope').value==='all'?rows:shown;}
 function exportScopeKey(){return $('expscope')&&$('expscope').value==='all'?'rows':'shown';}
 /* keep the export preview order stable while marking (rows get re-sorted on every state change) */
@@ -1503,7 +1502,7 @@ function tagxList(){
   return tagxOrder.map(id=>byId.get(id)).filter(Boolean);
 }
 function openTagxModal(i){
-  modalList=tagxList().slice(); modalIdx=i;
+  modalList=tagxList().slice(); modalIdx=i; modalCanMark=true;
   renderModal(); $('modal').classList.add('show');
 }
 function setTagxSrc(v){
@@ -1521,9 +1520,14 @@ async function loadRawFiles(){
 }
 const FILTER_CONTROLS=['ast','hst','rst','jst','aist','arc','trd','dssel','q','tcmin','tcmax','dfrom','dto'];
 function gotoFilter(id){
-  showView('photo');
-  if(document.body.classList.contains('tidy'))$('tidy').click();
+  if(id==='q'&&curView==='tagx'){
+    const tq=$('tagxq'); if(tq){try{tq.focus();tq.scrollIntoView({block:'center'});}catch(e){}}
+    return;
+  }
   const el=$(id);
+  const inTagx=!!(el&&el.closest('#view-tagx'));
+  if(!inTagx&&curView!=='photo')showView('photo');
+  if(curView==='photo'&&document.body.classList.contains('tidy'))$('tidy').click();
   if(el){try{el.focus();el.scrollIntoView({block:'center'});}catch(e){}}
 }
 function renderFilterChips(){
@@ -1586,11 +1590,10 @@ function clearTagxFilters(){
 }
 function renderTagxGrid(){
   const g=$('tagxgrid'); if(!g)return;
-  const miss='<span class="k">'+esc(t('img_missing'))+'</span>';
   if(tagxSrc==='raw'){
     if(!rawFiles.length){g.innerHTML='<div class="empty">'+esc(t('gx_empty_raw'))+'</div>';return;}
     g.innerHTML=rawFiles.map((p,i)=>`<div class="tile">
-      <div class="thumb" onclick="openModalRaw(${i})"><img loading="lazy" src="${tileImg(p)}" onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','${miss}')"><span class="badge review">${esc(t('gx_untagged'))}</span></div>
+      <div class="thumb" onclick="openModalRaw(${i})"><img loading="lazy" src="${tileImg(p)}" onerror="imgError(this)"><span class="badge review">${esc(t('gx_untagged'))}</span></div>
       <div class="tmeta"><div class="name" title="${esc(p)}">${esc(p.split(/[\\/]/).pop())}</div><div class="tline">${esc(t('gx_raw'))} · ${esc(t('gx_untagged'))}</div></div>
     </div>`).join('');
   }else{
@@ -1601,7 +1604,7 @@ function renderTagxGrid(){
       const gid=esc(String(r.id));
       const cls=r.human_status==='pass'?'s-pass':r.human_status==='reject'?'s-reject':'';
       return `<div class="tile${cls?' '+cls:''}">
-      <div class="thumb" onclick="openTagxModal(${i})"><img loading="lazy" src="${tileImg(r.file)}" onerror="this.style.display='none';this.parentNode.insertAdjacentHTML('beforeend','${miss}')"><span class="badge">${esc(r.rating||'—')}</span>${hc}</div>
+      <div class="thumb" onclick="openTagxModal(${i})"><img loading="lazy" src="${tileImg(r.file)}" onerror="imgError(this)"><span class="badge">${esc(r.rating||'—')}</span>${hc}</div>
       <div class="tmeta"><div class="name" title="${esc(r.file)}">${esc(r.file.split(/[\\/]/).pop())}</div><div class="tline"><b>${esc(r.top_character||'—')}</b> · ${esc(r.rating||'—')}</div></div>
       <div class="acts" title="${esc(t('gx_mark_hint'))}">
         <button class="${r.human_status==='pass'?'sel ok':''}" onclick="gxMark('${gid}','pass')">${esc(t('card_pass'))}</button>
@@ -1617,7 +1620,7 @@ function renderTagxGrid(){
 }
 function openModalRaw(i){
   modalList=rawFiles.map(p=>({file:p,__raw:true}));
-  modalIdx=i; renderModalRaw(); $('modal').classList.add('show');
+  modalIdx=i; modalCanMark=false; renderModalRaw(); $('modal').classList.add('show');
 }
 function renderModalRaw(){
   const r=modalList[modalIdx]; if(!r||!r.__raw)return;
@@ -1625,7 +1628,8 @@ function renderModalRaw(){
   $('mscroll').innerHTML='<h2>'+esc(r.file.split(/[\\/]/).pop())+'</h2><table>'+
     '<tr><td>'+esc(t('gx_raw'))+'</td><td>'+esc(t('gx_untagged'))+'</td></tr>'+
     '<tr><td>path</td><td>'+esc(r.file)+'</td></tr></table>';
-  $('mfoot').innerHTML='<div class="mnav"><button onclick="modalStep(-1)">'+esc(t('modal_prev'))+'</button>'+
+  $('mfoot').innerHTML='<div class="k" style="margin-bottom:6px">'+esc(t('gx_raw_modal_tip'))+'</div>'+
+    '<div class="mnav"><button onclick="modalStep(-1)">'+esc(t('modal_prev'))+'</button>'+
     '<span class="k" style="align-self:center">'+(modalIdx+1)+' / '+modalList.length+'</span>'+
     '<button onclick="modalStep(1)">'+esc(t('modal_next'))+'</button></div>';
 }
@@ -1637,6 +1641,7 @@ $('gxbr').onclick=()=>gxBulkMark('review');
 $('gxbx').onclick=()=>gxBulkMark('reject');
 $('gxbc').onclick=()=>gxBulkClear();
 $('gxclearfilters').onclick=()=>clearTagxFilters();
+$('tagxq').addEventListener('input',e=>{$('q').value=e.target.value;render();});
 $('expscope').addEventListener('change',()=>{renderGalleryHead();if(tagxSrc==='export')renderTagxGrid();});
 loadRawFiles().catch(()=>{});
 
