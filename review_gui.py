@@ -144,10 +144,22 @@ body.light .bar-label{background:rgba(76,99,230,.09);border-color:rgba(76,99,230
 #tagstatus{font-size:11px;color:var(--accent);max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.tidy .collapsible{display:none!important}
 body.tidy .chiprow{display:none!important}
-body.adv-collapsed .bar.advanced{display:none!important}
+body.tx-adv-collapsed .bar.txadvanced{display:none!important}
 .advbtn{border-color:transparent;background:transparent;color:var(--accent);font-weight:650;font-size:12px}
 .advbtn::after{content:'⌄';margin-left:5px;font-size:15px;line-height:1;display:inline-block;transition:transform .18s}
-body.adv-collapsed .advbtn::after{transform:rotate(-90deg)}
+body.tx-adv-collapsed #txadvtoggle::after{transform:rotate(-90deg)}
+body.tidy #tidy{color:var(--accent);border-color:var(--accent);font-weight:700}
+/* ---- collapsible photo walls ---- */
+.walltoggle{width:30px;height:30px;padding:0;display:inline-flex;align-items:center;justify-content:center;flex:none;color:var(--accent);background:rgba(128,151,255,.12);border:1px solid rgba(128,151,255,.2);border-radius:9px;cursor:pointer}
+.walltoggle svg{width:16px;height:16px}
+.walltoggle:hover{color:var(--fg);border-color:var(--accent)}
+body.light .walltoggle{background:rgba(76,99,230,.09);border-color:rgba(76,99,230,.18)}
+body.wall-photo-off #wallphoto,body.wall-tagx-off #walltagx{opacity:.62}
+body:not(.wall-photo-off) #wallphoto,body:not(.wall-tagx-off) #walltagx{background:var(--grad);color:#fff;border-color:transparent}
+body.wall-photo-off #grid,body.wall-tagx-off #tagxgrid{display:none}
+.walltip{display:none}
+body.wall-photo-off .walltip-photo,body.wall-tagx-off .walltip-tagx{display:inline}
+.fchip:disabled{opacity:.45;cursor:not-allowed}
 
 /* ---------- sidebar ---------- */
 #sidewrap{flex:none;width:232px;min-width:150px;max-width:380px;display:flex;background:linear-gradient(180deg,rgba(21,29,45,.98),rgba(12,17,27,.98));border-right:1px solid var(--border);transition:width .22s cubic-bezier(.2,.7,.3,1)}
@@ -410,12 +422,139 @@ body.light .tile .acts{background:rgba(30,50,90,.025)}
     </select>
     <input type="number" id="tcmin" min="0" style="width:92px" data-i18n-ph="tc_ph" data-i18n-title="tc_title">
     <input type="number" id="tcmax" min="0" style="width:64px" data-i18n-title="tcmax_title">
-    <input type="date" id="dfrom" style="width:140px" data-i18n-title="dfrom_title">
-    <input type="date" id="dto" style="width:140px" data-i18n-title="dto_title">
-    <button id="advtoggle" class="advbtn" data-i18n="adv_more" data-i18n-title="adv_title">更多工具</button>
+    <input type="text" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD" id="dfrom" style="width:140px" data-i18n-title="dfrom_title">
+    <input type="text" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD" id="dto" style="width:140px" data-i18n-title="dto_title">
+    <button id="wallphoto" class="walltoggle iconbtn" data-i18n-title="wall_title" aria-label="Photo preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17 5-5 3.5 3.5L16 12l4 4"/></svg></button>
+    <span class="k" id="photoheadstat"></span>
+    <span class="k tip walltip walltip-photo" data-i18n="wall_collapsed">照片预览已收起 · 点图标展开</span>
+    <span class="k tip" data-i18n="gx_tip">两页筛选相互独立；本页筛选只作用于相册预览</span>
     <span class="stat" id="stat"></span>
   </div>
-  <div class="bar collapsible advanced">
+  <div id="grid"></div>
+</div>
+<div id="view-tagx" class="view">
+  <div class="bar">
+    <span class="bar-label" data-i18n="gx_in">入库 / 打标</span>
+    <span class="k"><span data-i18n="raw_before">raw 待处理</span> <b id="rawcount">0</b> <span data-i18n="raw_after">张</span></span>
+    <button id="tagraw" class="primary" data-i18n="tagraw">打标 raw 并载入</button>
+    <label class="k" id="gpulabel" style="display:none"><input type="checkbox" id="usegpu" checked> <span id="gpuname" data-i18n="gpu_accel">GPU 加速</span></label>
+    <span class="k" id="tagstatus"></span>
+    <button id="redetect" data-i18n-title="redetect_title" data-i18n="redetect">重检测 GPU</button>
+    <span class="bar-sep"></span>
+    <button id="impdata" data-i18n="impdata">导入外部数据</button>
+    <button id="dspanel" data-i18n="dspanel">批次管理</button>
+    <div class="seg-toggle">
+      <button id="gxraw" data-i18n="gx_raw">待打标 raw</button>
+      <button id="gxexport" data-i18n="gx_export">导出范围预览</button>
+    </div>
+    <button id="walltagx" class="walltoggle iconbtn" data-i18n-title="wall_title" aria-label="Photo preview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"/><circle cx="8.5" cy="9.5" r="1.6"/><path d="m4 17 5-5 3.5 3.5L16 12l4 4"/></svg></button>
+    <button id="txadvtoggle" class="advbtn" data-i18n="adv_more" data-i18n-title="adv_title">更多工具</button>
+  </div>
+  <div class="bar">
+    <span class="bar-label" data-i18n="gx_out">出库 / 导出</span>
+    <select id="expscope" data-i18n-title="exp_scope_title">
+      <option value="filtered" data-i18n="exp_filtered">导出当前筛选</option>
+      <option value="all" data-i18n="exp_all">导出全部记录</option>
+    </select>
+    <button id="export" class="primary" data-i18n="export">导出复核 CSV</button>
+    <button id="exportindex" data-i18n="export_index">导出三库索引</button>
+    <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
+    <span class="k" id="tagxhint"></span>
+  </div>
+  <div class="bar collapsible" id="tagxfilter">
+    <span class="bar-label" data-i18n="filter_label">筛选</span>
+    <input type="text" id="txq" data-i18n-ph="gx_search_ph">
+    <select id="txhst" data-i18n-title="hst_title">
+      <option value="" data-i18n="hst_all">全部人工状态</option>
+      <option value="__none" data-i18n="hst_none">人工：未复核</option>
+      <option value="pass" data-i18n="hst_pass">人工：通过</option>
+      <option value="review" data-i18n="hst_review">人工：待定</option>
+      <option value="reject" data-i18n="hst_reject">人工：剔除</option>
+    </select>
+    <select id="txast" data-i18n-title="ast_title">
+      <option value="" data-i18n="ast_all">全部自动判定</option>
+      <option value="auto_accept" data-i18n="ast_auto_accept">自动：通过</option>
+      <option value="review" data-i18n="ast_review">自动：待复核</option>
+      <option value="reject" data-i18n="ast_reject">自动：剔除</option>
+    </select>
+    <select id="txrst" data-i18n-title="rst_title">
+      <option value="" data-i18n="rst_all">全部分级</option>
+      <option value="rating:s" data-i18n="rst_s">分级 s（安全）</option>
+      <option value="rating:q" data-i18n="rst_q">分级 q（存疑）</option>
+      <option value="rating:e" data-i18n="rst_e">分级 e（露骨）</option>
+      <option value="__none" data-i18n="rst_none">无分级</option>
+    </select>
+    <select id="txjst" data-i18n-title="jst_title">
+      <option value="" data-i18n="jst_all">全部分级判定</option>
+      <option value="ok" data-i18n="jst_ok">分级合理</option>
+      <option value="warn" data-i18n="jst_warn">需留意</option>
+      <option value="bad" data-i18n="jst_bad">边界/冲突</option>
+      <option value="none" data-i18n="jst_none">无分数</option>
+    </select>
+    <select id="txaist" data-i18n-title="aist_title">
+      <option value="" data-i18n="aist_all">全部 AI 信号</option>
+      <option value="high_ai" data-i18n="aist_high_ai">高置信 AI 生成</option>
+      <option value="likely_ai" data-i18n="aist_likely_ai">疑似 AI 生成</option>
+      <option value="ai_assisted" data-i18n="aist_ai_assisted">疑似 AI 辅助</option>
+      <option value="none" data-i18n="aist_none">无 AI 信号</option>
+    </select>
+    <select id="txarc" data-i18n-title="arc_title">
+      <option value="" data-i18n="arc_all">全部归档状态</option>
+      <option value="unarchived" data-i18n="arc_unarchived">未归档</option>
+      <option value="archived" data-i18n="arc_archived">已归档</option>
+    </select>
+    <select id="txtrd" data-i18n-title="trd_title">
+      <option value="" data-i18n="trd_all">全部训练状态</option>
+      <option value="untrained" data-i18n="trd_untrained">未训练</option>
+      <option value="trained" data-i18n="trd_trained">已训练</option>
+    </select>
+    <select id="txds" data-i18n-title="ds_title">
+      <option value="" data-i18n="ds_all">全部批次</option>
+    </select>
+    <input type="number" id="txtcmin" min="0" style="width:92px" data-i18n-ph="tc_ph" data-i18n-title="tc_title">
+    <input type="number" id="txtcmax" min="0" style="width:64px" data-i18n-title="tcmax_title">
+    <input type="text" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD" id="txdfrom" style="width:140px" data-i18n-title="dfrom_title">
+    <input type="text" inputmode="numeric" maxlength="10" placeholder="YYYY-MM-DD" id="txdto" style="width:140px" data-i18n-title="dto_title">
+    <button id="txclear" class="fchip none" data-i18n="gx_clear_filters">清除筛选</button>
+    <span class="k tip" data-i18n="gx_filter_hint">本页筛选独立，作用于导出范围与预览</span>
+    <span class="k" id="txstat" style="margin-left:auto"></span>
+    <span class="k tip walltip walltip-tagx" data-i18n="wall_collapsed">照片预览已收起 · 点图标展开</span>
+    <div class="chiprow" id="filterchips"></div>
+    <div class="chiprow" id="txquick">
+      <span class="k" data-i18n="gx_quick">快捷范围</span>
+      <button class="fchip" id="txpending" data-i18n="gx_pending">拉取未打标</button>
+      <button class="fchip" id="txreview" data-i18n="gx_quick_review">只看待定</button>
+      <button class="fchip" id="txreject" data-i18n="gx_quick_reject">只看剔除</button>
+      <span class="k tip" data-i18n="gx_quick_hint">筛选结果可直接打标并导出</span>
+    </div>
+    <div class="chiprow" id="tagxbulk" style="display:none">
+      <span class="k" data-i18n="gx_bulk">批量标记（当前预览）</span>
+      <button class="fchip" id="gxbp" data-i18n="card_pass">通过</button>
+      <button class="fchip" id="gxbr" data-i18n="card_maybe">待定</button>
+      <button class="fchip" id="gxbx" data-i18n="card_reject">淘汰</button>
+      <button class="fchip" id="gxbc" data-i18n="gx_bulk_clear">清除人工标记</button>
+      <span class="grow"></span>
+      <span class="k tip" data-i18n="gx_mark_hint">可在本页直接标记，与相册管理实时同步</span>
+    </div>
+  </div>
+  <div class="bar collapsible txadvanced">
+    <span class="bar-label" data-i18n="bulk_label">批量</span>
+    <span class="k"><span data-i18n="bulk_before">一键操作（仅作用于当前筛选</span> <b id="fcount">0</b> <span data-i18n="bulk_after">条）：</span></span>
+    <button id="ba" data-i18n="ba">全部通过 (A)</button>
+    <button id="br" data-i18n="br">全部剔除 (D)</button>
+    <button id="bclear" data-i18n="bclear">清除人工标记</button>
+    <button id="bundo" disabled data-i18n="bundo">撤销上次批量</button>
+    <span class="bar-sep"></span>
+    <select id="brating" data-i18n-title="brating_title">
+      <option value="rating:s" data-i18n="rst_s">分级 s（安全）</option>
+      <option value="rating:q" data-i18n="rst_q">分级 q（存疑）</option>
+      <option value="rating:e" data-i18n="rst_e">分级 e（露骨）</option>
+      <option value="" data-i18n="rating_auto">恢复自动</option>
+    </select>
+    <button id="bsetrating" data-i18n="bsetrating">应用分级</button>
+    <span class="k" id="hint"></span>
+  </div>
+  <div class="bar collapsible txadvanced">
     <span class="bar-label" data-i18n="side_photo">照片管理</span>
     <span class="k" data-i18n="archive_label">归档：</span>
     <select id="archscope" data-i18n-title="arch_scope_title">
@@ -470,138 +609,7 @@ body.light .tile .acts{background:rgba(30,50,90,.025)}
     <button id="openarch" data-i18n="openarch">打开归档目录</button>
   </div>
   <div id="archpanel" class="panelbox"></div>
-  <div class="gallery-head">
-    <span class="bar-label" data-i18n="gx_gallery">照片预览</span>
-    <span class="k" id="photoheadstat"></span>
-    <span class="grow"></span>
-    <span class="k tip" data-i18n="gx_tip">两个页面共用同一份数据，筛选条件在此页设置</span>
-  </div>
-  <div id="grid"></div>
-</div>
-<div id="view-tagx" class="view">
-  <div class="bar">
-    <span class="bar-label" data-i18n="gx_in">入库 / 打标</span>
-    <span class="k"><span data-i18n="raw_before">raw 待处理</span> <b id="rawcount">0</b> <span data-i18n="raw_after">张</span></span>
-    <button id="tagraw" class="primary" data-i18n="tagraw">打标 raw 并载入</button>
-    <label class="k" id="gpulabel" style="display:none"><input type="checkbox" id="usegpu" checked> <span id="gpuname" data-i18n="gpu_accel">GPU 加速</span></label>
-    <span class="k" id="tagstatus"></span>
-    <button id="redetect" data-i18n-title="redetect_title" data-i18n="redetect">重检测 GPU</button>
-    <span class="bar-sep"></span>
-    <button id="impdata" data-i18n="impdata">导入外部数据</button>
-    <button id="dspanel" data-i18n="dspanel">批次管理</button>
-  </div>
-  <div class="bar">
-    <span class="bar-label" data-i18n="gx_out">出库 / 导出</span>
-    <select id="expscope" data-i18n-title="exp_scope_title">
-      <option value="filtered" data-i18n="exp_filtered">导出当前筛选</option>
-      <option value="all" data-i18n="exp_all">导出全部记录</option>
-    </select>
-    <button id="export" class="primary" data-i18n="export">导出复核 CSV</button>
-    <button id="exportindex" data-i18n="export_index">导出三库索引</button>
-    <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
-  </div>
-  <div class="bar collapsible" id="tagxfilter">
-    <span class="bar-label" data-i18n="filter_label">筛选</span>
-    <input type="text" id="txq" data-i18n-ph="gx_search_ph">
-    <select id="txhst" data-i18n-title="hst_title">
-      <option value="" data-i18n="hst_all">全部人工状态</option>
-      <option value="__none" data-i18n="hst_none">人工：未复核</option>
-      <option value="pass" data-i18n="hst_pass">人工：通过</option>
-      <option value="review" data-i18n="hst_review">人工：待定</option>
-      <option value="reject" data-i18n="hst_reject">人工：剔除</option>
-    </select>
-    <select id="txast" data-i18n-title="ast_title">
-      <option value="" data-i18n="ast_all">全部自动判定</option>
-      <option value="auto_accept" data-i18n="ast_auto_accept">自动：通过</option>
-      <option value="review" data-i18n="ast_review">自动：待复核</option>
-      <option value="reject" data-i18n="ast_reject">自动：剔除</option>
-    </select>
-    <select id="txrst" data-i18n-title="rst_title">
-      <option value="" data-i18n="rst_all">全部分级</option>
-      <option value="rating:s" data-i18n="rst_s">分级 s（安全）</option>
-      <option value="rating:q" data-i18n="rst_q">分级 q（存疑）</option>
-      <option value="rating:e" data-i18n="rst_e">分级 e（露骨）</option>
-      <option value="__none" data-i18n="rst_none">无分级</option>
-    </select>
-    <select id="txjst" data-i18n-title="jst_title">
-      <option value="" data-i18n="jst_all">全部分级判定</option>
-      <option value="ok" data-i18n="jst_ok">分级合理</option>
-      <option value="warn" data-i18n="jst_warn">需留意</option>
-      <option value="bad" data-i18n="jst_bad">边界/冲突</option>
-      <option value="none" data-i18n="jst_none">无分数</option>
-    </select>
-    <select id="txaist" data-i18n-title="aist_title">
-      <option value="" data-i18n="aist_all">全部 AI 信号</option>
-      <option value="high_ai" data-i18n="aist_high_ai">高置信 AI 生成</option>
-      <option value="likely_ai" data-i18n="aist_likely_ai">疑似 AI 生成</option>
-      <option value="ai_assisted" data-i18n="aist_ai_assisted">疑似 AI 辅助</option>
-      <option value="none" data-i18n="aist_none">无 AI 信号</option>
-    </select>
-    <select id="txarc" data-i18n-title="arc_title">
-      <option value="" data-i18n="arc_all">全部归档状态</option>
-      <option value="unarchived" data-i18n="arc_unarchived">未归档</option>
-      <option value="archived" data-i18n="arc_archived">已归档</option>
-    </select>
-    <select id="txtrd" data-i18n-title="trd_title">
-      <option value="" data-i18n="trd_all">全部训练状态</option>
-      <option value="untrained" data-i18n="trd_untrained">未训练</option>
-      <option value="trained" data-i18n="trd_trained">已训练</option>
-    </select>
-    <select id="txds" data-i18n-title="ds_title">
-      <option value="" data-i18n="ds_all">全部批次</option>
-    </select>
-    <input type="number" id="txtcmin" min="0" style="width:92px" data-i18n-ph="tc_ph" data-i18n-title="tc_title">
-    <input type="number" id="txtcmax" min="0" style="width:64px" data-i18n-title="tcmax_title">
-    <input type="date" id="txdfrom" style="width:140px" data-i18n-title="dfrom_title">
-    <input type="date" id="txdto" style="width:140px" data-i18n-title="dto_title">
-    <button id="txclear" class="fchip none" data-i18n="gx_clear_filters">清除筛选</button>
-    <span class="k tip" data-i18n="gx_filter_hint">本页筛选独立，作用于导出范围与预览</span>
-    <span class="k" id="txstat" style="margin-left:auto"></span>
-  </div>
-  <div class="bar collapsible">
-    <span class="bar-label" data-i18n="bulk_label">批量</span>
-    <span class="k"><span data-i18n="bulk_before">一键操作（仅作用于当前筛选</span> <b id="fcount">0</b> <span data-i18n="bulk_after">条）：</span></span>
-    <button id="ba" data-i18n="ba">全部通过 (A)</button>
-    <button id="br" data-i18n="br">全部剔除 (D)</button>
-    <button id="bclear" data-i18n="bclear">清除人工标记</button>
-    <button id="bundo" disabled data-i18n="bundo">撤销上次批量</button>
-    <span class="bar-sep"></span>
-    <select id="brating" data-i18n-title="brating_title">
-      <option value="rating:s" data-i18n="rst_s">分级 s（安全）</option>
-      <option value="rating:q" data-i18n="rst_q">分级 q（存疑）</option>
-      <option value="rating:e" data-i18n="rst_e">分级 e（露骨）</option>
-      <option value="" data-i18n="rating_auto">恢复自动</option>
-    </select>
-    <button id="bsetrating" data-i18n="bsetrating">应用分级</button>
-    <span class="k" id="hint"></span>
-  </div>
   <div id="tagxpanel" class="panelbox"></div>
-  <div class="gallery-head">
-    <span class="bar-label" data-i18n="gx_gallery">照片预览</span>
-    <div class="seg-toggle">
-      <button id="gxraw" data-i18n="gx_raw">待打标 raw</button>
-      <button id="gxexport" data-i18n="gx_export">导出范围预览</button>
-    </div>
-    <span class="k" id="tagxhint"></span>
-    <span class="grow"></span>
-    <div class="chiprow" id="filterchips"></div>
-    <div class="chiprow" id="txquick">
-      <span class="k" data-i18n="gx_quick">快捷范围</span>
-      <button class="fchip" id="txpending" data-i18n="gx_pending">拉取未打标</button>
-      <button class="fchip" id="txreview" data-i18n="gx_quick_review">只看待定</button>
-      <button class="fchip" id="txreject" data-i18n="gx_quick_reject">只看剔除</button>
-      <span class="k tip" data-i18n="gx_quick_hint">筛选结果可直接打标并导出</span>
-    </div>
-    <div class="chiprow" id="tagxbulk" style="display:none">
-      <span class="k" data-i18n="gx_bulk">批量标记（当前预览）</span>
-      <button class="fchip" id="gxbp" data-i18n="card_pass">通过</button>
-      <button class="fchip" id="gxbr" data-i18n="card_maybe">待定</button>
-      <button class="fchip" id="gxbx" data-i18n="card_reject">淘汰</button>
-      <button class="fchip" id="gxbc" data-i18n="gx_bulk_clear">清除人工标记</button>
-      <span class="grow"></span>
-      <span class="k tip" data-i18n="gx_mark_hint">可在本页直接标记，与相册管理实时同步</span>
-    </div>
-  </div>
   <div id="tagxgrid" class="gallery"></div>
 </div>
 <div id="view-hist" class="view">
@@ -678,7 +686,7 @@ const I18N={
     seg_label:'归档层级：', seg_title:'归档目录层级，可自选顺序与组合', seg_none:'无', seg_time:'时间', seg_character:'角色', seg_grade:'人工判定', seg_rating:'分级 s/q/e', seg_auto:'自动判定', seg_ai:'AI 生成',
     seg_dup:'层级选项重复，已自动忽略',
     rst_none:'无分级', tc_ph:'标签数≥', tc_title:'按 general 标签数量下限筛选', tcmax_title:'标签数上限',
-    dfrom_title:'更新日期起', dto_title:'更新日期止',
+    dfrom_title:'更新日期起（YYYY-MM-DD）', dto_title:'更新日期止（YYYY-MM-DD）',
     bulk_confirm:'确认批量操作：将把当前筛选的 {n} 张图全部标记为「{val}」，可通过「撤销上次批量」恢复。继续？',
     bulk_confirm_rating:'确认批量分级：将把当前筛选的 {n} 张图的人工分级全部设为「{val}」，可通过「撤销上次批量」恢复。继续？',
     bulk_confirm_clear:'确认清除：将清空当前筛选中 {n} 张图的人工状态，可通过「撤销上次批量」恢复。继续？',
@@ -688,13 +696,15 @@ const I18N={
     auditbtn:'审计日志', audit_h3:'操作审计日志（最近 300 条）', audit_empty:'暂无审计记录',
     col_time:'时间', col_file:'文件', col_scope:'范围', col_rows:'行数', col_acts:'操作', col_action:'操作', col_detail:'详情',
     tidy:'隐藏工具栏', tidy_show:'显示工具栏', tidy_title:'折叠/展开筛选与批量工具栏，只保留顶部常用按钮',
-    adv_more:'更多工具', adv_less:'收起工具', adv_title:'展开/收起批量与归档工具',
+    adv_more:'更多工具', adv_less:'收起工具', adv_title:'展开/收起批量、归档与进阶工具',
     gx_in:'入库 / 打标', gx_out:'出库 / 导出', gx_gallery:'照片预览', gx_raw:'待打标 raw', gx_export:'导出范围预览',
     gx_raw_hint:'raw 目录等待打标：{n} 张（最多预览 200 张）', gx_export_hint:'即将导出：{n} 张 · {scope}',
     gx_photo_hint:'当前筛选 {n} 张 · 点图片查看大图与详情', gx_gophoto:'去相册管理筛选',
     gx_quick:'快捷范围', gx_pending:'拉取未打标', gx_quick_review:'只看待定', gx_quick_reject:'只看剔除',
     gx_search_ph:'搜索文件名 / 角色 / 标签 / IP / 状态',
     gx_quick_hint:'筛选结果可直接打标并导出', gx_filter_stat:'符合筛选 {n} / {total} 张',
+    gx_scope_all_hint:'当前导出范围：全部记录（筛选不生效）', gx_quick_disabled:'切到「导出当前筛选」后可用',
+    wall_title:'展开 / 收起照片预览', wall_collapsed:'照片预览已收起 · 点图标展开',
     gx_empty_raw:'raw 目录暂无待打标图片', gx_empty_export:'当前导出范围没有图片',
     gx_untagged:'未打标', gx_tip:'两页筛选相互独立；本页筛选只作用于相册预览',
     gx_filters:'生效筛选', gx_nofilter:'未设置筛选条件（全部记录）',
@@ -703,7 +713,7 @@ const I18N={
     gx_raw_modal_tip:'raw 图片尚未入库；点「打标 raw 并载入」后，可在导出范围预览里标记',
     nav_photo:'相册管理', nav_tagx:'打标导出', nav_hist:'历史管理', nav_audit:'审计日志',
     side_title:'导航', side_icons:'切换 详细/仅图标 模式', refresh:'刷新', hist_count:'共 {n} 条',
-    side_title:'侧边栏', side_tag:'打标', side_photo:'照片管理', side_exphist:'导出历史', side_audit:'审计日志',
+    side_title:'侧边栏', side_tag:'打标', side_photo:'归档管理', side_exphist:'导出历史', side_audit:'审计日志',
     side_hide_title:'收起侧边栏', side_show_title:'展开侧边栏',
     exp_confirm:'确认导出 CSV：范围「{scope}」，共 {n} 条记录（会写入导出历史）。继续？',
     exp_confirm_idx:'确认导出三库索引（角色/风格/姿势 CSV，基于 {n} 条记录）。继续？',
@@ -729,7 +739,7 @@ const I18N={
     modal_ai_note:'（≥0.80 高置信 / ≥0.50 疑似，非鉴伪结论）', modal_pass:'通过 (A)', modal_maybe:'待定 (S)', modal_reject:'剔除 (D)', modal_prev:'← 上一张', modal_next:'下一张 →',
     export_ok:'已导出 {n} 条到：{path}', export_fail:'导出失败：{err}',
     arch_preview_h3:'归档预览（{path}）：将移动 <b>{n}</b> 张{skip}', arch_preview_path:'时间 → 角色 → 分组', arch_preview_ai:' → AI 归属',
-    arch_preview_skip:'，另有 {n} 张未复核不移动', arch_preview_noun:' 张', arch_preview_empty:'没有可归档的图片',
+    arch_preview_skip:'，另有 {n} 张未复核不移动', arch_preview_archskip:'，另有 {n} 张已归档跳过', arch_preview_noun:' 张', arch_preview_empty:'没有可归档的图片',
     arch_no_items:'没有可归档的图片', arch_confirm:'将移动 {n} 张照片到归档目录，继续？', arch_fail:'归档失败：{err}',
     arch_done:'已归档 {n} 张{fail}', arch_fail_n:'，失败 {n} 张', arch_undo_done:'已撤销归档 {n} 张{fail}', arch_undo_fail:'撤销失败：{err}',
     arch_csv_saved:'CSV 已同步更新：{name}', arch_csv_fail:'（CSV 自动同步失败：{err}，请手动导出复核 CSV）',
@@ -778,7 +788,7 @@ const I18N={
     seg_label:'Archive levels:', seg_title:'Archive directory levels, order and mix freely', seg_none:'None', seg_time:'Time', seg_character:'Character', seg_grade:'Human decision', seg_rating:'Rating s/q/e', seg_auto:'Auto decision', seg_ai:'AI generation',
     seg_dup:'Duplicate level options are ignored',
     rst_none:'No rating', tc_ph:'tags ≥', tc_title:'Filter by minimum general tag count', tcmax_title:'Max tag count',
-    dfrom_title:'Updated from date', dto_title:'Updated to date',
+    dfrom_title:'Updated from date (YYYY-MM-DD)', dto_title:'Updated to date (YYYY-MM-DD)',
     bulk_confirm:'Confirm bulk action: mark ALL {n} images in the current filter as "{val}". You can undo via Undo last bulk. Continue?',
     bulk_confirm_rating:'Confirm bulk rating: set the human rating of ALL {n} images in the current filter to "{val}". You can undo via Undo last bulk. Continue?',
     bulk_confirm_clear:'Confirm clear: remove the human status of {n} images in the current filter. You can undo via Undo last bulk. Continue?',
@@ -788,13 +798,15 @@ const I18N={
     auditbtn:'Audit log', audit_h3:'Audit log (last 300)', audit_empty:'No audit entries yet',
     col_time:'Time', col_file:'File', col_scope:'Scope', col_rows:'Rows', col_acts:'Actions', col_action:'Action', col_detail:'Detail',
     tidy:'Hide toolbars', tidy_show:'Show toolbars', tidy_title:'Collapse/expand the filter and bulk toolbars, keeping only the top bar',
-    adv_more:'More tools', adv_less:'Hide tools', adv_title:'Expand/collapse bulk and archive tools',
+    adv_more:'More tools', adv_less:'Hide tools', adv_title:'Expand/collapse bulk, archive and advanced tools',
     gx_in:'Ingest / Tagging', gx_out:'Output / Export', gx_gallery:'Photo preview', gx_raw:'Raw queue', gx_export:'Export scope',
     gx_raw_hint:'{n} raw images waiting for tagging (preview capped at 200)', gx_export_hint:'Ready to export: {n} · {scope}',
     gx_photo_hint:'{n} in current filter · click a photo for a larger view', gx_gophoto:'Filter in Photo management',
     gx_quick:'Quick scope', gx_pending:'Pull untagged', gx_quick_review:'Only maybe', gx_quick_reject:'Only rejected',
     gx_search_ph:'Search file / character / tags / IP / status',
     gx_quick_hint:'Mark or export the filtered photos right here', gx_filter_stat:'{n} / {total} match the filters',
+    gx_scope_all_hint:'Export scope: all records (filters inactive)', gx_quick_disabled:'Switch to "Current filter only" to use',
+    wall_title:'Expand / collapse photo preview', wall_collapsed:'Preview collapsed · click the icon to expand',
     gx_empty_raw:'No images waiting in the raw folder', gx_empty_export:'No images in the current export scope',
     gx_untagged:'Untagged', gx_tip:'Filters are independent per page; these only affect the photo gallery',
     gx_filters:'Active filters', gx_nofilter:'No active filters (all records)',
@@ -803,7 +815,7 @@ const I18N={
     gx_raw_modal_tip:'Raw images are not in the library yet; run "Tag raw & load" to mark them in Export scope',
     nav_photo:'Photo management', nav_tagx:'Tagging & export', nav_hist:'History', nav_audit:'Audit log',
     side_title:'Navigation', side_icons:'Toggle detail / icon-only mode', refresh:'Refresh', hist_count:'{n} records',
-    side_title:'Sidebar', side_tag:'Tagging', side_photo:'Photo management', side_exphist:'Export history', side_audit:'Audit log',
+    side_title:'Sidebar', side_tag:'Tagging', side_photo:'Archive management', side_exphist:'Export history', side_audit:'Audit log',
     side_hide_title:'Collapse sidebar', side_show_title:'Expand sidebar',
     exp_confirm:'Confirm CSV export: scope "{scope}", {n} rows (a history record will be written). Continue?',
     exp_confirm_idx:'Confirm exporting the 3-library index (character/style/pose CSVs, based on {n} rows). Continue?',
@@ -829,7 +841,7 @@ const I18N={
     modal_ai_note:'(>=0.80 high confidence / >=0.50 likely; not a detection verdict)', modal_pass:'Pass (A)', modal_maybe:'Maybe (S)', modal_reject:'Reject (D)', modal_prev:'← Previous', modal_next:'Next →',
     export_ok:'Exported {n} rows to: {path}', export_fail:'Export failed: {err}',
     arch_preview_h3:'Archive preview ({path}): moving <b>{n}</b> images{skip}', arch_preview_path:'Time / Character / Group', arch_preview_ai:' / AI bucket',
-    arch_preview_skip:', {n} unreviewed skipped', arch_preview_noun:' images', arch_preview_empty:'No images to archive',
+    arch_preview_skip:', {n} unreviewed skipped', arch_preview_archskip:', {n} already-archived skipped', arch_preview_noun:' images', arch_preview_empty:'No images to archive',
     arch_no_items:'No images to archive', arch_confirm:'Move {n} images to the archive folder?', arch_fail:'Archive failed: {err}',
     arch_done:'Archived {n} images{fail}', arch_fail_n:', {n} failed', arch_undo_done:'Undid archive for {n} images{fail}', arch_undo_fail:'Undo failed: {err}',
     arch_csv_saved:'CSV synced: {name}', arch_csv_fail:'(CSV auto-sync failed: {err}; please export reviewed CSV manually)',
@@ -903,17 +915,18 @@ function parseCSV(text){
 /* Two independent filter states: one for the photo gallery, one for tagging/export. */
 const PHOTO_FILTER_CONTROLS=['q','ast','hst','rst','jst','aist','arc','tcmin','tcmax','dfrom','dto'];
 const TAGX_FILTER_CONTROLS=['txq','txast','txhst','txrst','txjst','txaist','txarc','txtrd','txds','txtcmin','txtcmax','txdfrom','txdto'];
+function dateVal(id){return String($(id).value||'').trim().replace(/\//g,'-');}
 function photoFilters(){
   return {q:$('q').value.trim(), ast:$('ast').value, hst:$('hst').value, rst:$('rst').value,
           jst:$('jst').value, aist:$('aist').value, arc:$('arc').value,
-          tcmin:$('tcmin').value, tcmax:$('tcmax').value, dfrom:$('dfrom').value, dto:$('dto').value,
+          tcmin:$('tcmin').value, tcmax:$('tcmax').value, dfrom:dateVal('dfrom'), dto:dateVal('dto'),
           trd:'', ds:''};
 }
 function tagxFilters(){
   return {q:$('txq').value.trim(), ast:$('txast').value, hst:$('txhst').value, rst:$('txrst').value,
           jst:$('txjst').value, aist:$('txaist').value, arc:$('txarc').value,
           trd:$('txtrd').value, ds:$('txds').value,
-          tcmin:$('txtcmin').value, tcmax:$('txtcmax').value, dfrom:$('txdfrom').value, dto:$('txdto').value};
+          tcmin:$('txtcmin').value, tcmax:$('txtcmax').value, dfrom:dateVal('txdfrom'), dto:dateVal('txdto')};
 }
 function sortRows(){
   rows.sort((a,b)=>{
@@ -987,7 +1000,8 @@ function statusOf(r){return r.human_status || r.status || '';}
 function render(){
   shown=filterRows(photoFilters());
   tagxShown=filterRows(tagxFilters());
-  $('txstat').textContent=t('gx_filter_stat',{n:tagxShown.length,total:rows.length});
+  $('txstat').textContent=t('gx_filter_stat',{n:tagxShown.length,total:rows.length})+
+    ($('expscope').value==='all'?' · '+t('gx_scope_all_hint'):'');
   renderGalleryHead();
   if(curView==='tagx'&&tagxSrc==='export')renderTagxGrid();
   const a={ok:0,review:0,reject:0}, h={ok:0,review:0,reject:0,none:0}, j={}, ai={};
@@ -1190,22 +1204,24 @@ function segPart(r,s){
   return 'unknown';
 }
 function archivePlan(){
-  const inc=$('incun').checked, segs=archiveSegs(), plan=[], skip=[];
-  const scopeRows=$('archscope').value==='filtered'?shown:rows;
+  const inc=$('incun').checked, segs=archiveSegs(), plan=[], skip=[], archSkip=[];
+  const scopeRows=$('archscope').value==='filtered'?tagxShown:rows;
   scopeRows.forEach(r=>{
+    if(+r.archived){archSkip.push(r);return;}
     if(!inc && !r.human_status){skip.push(r);return;}
     const old=r.file;
     const parts=segs.map(s=>segPart(r,s));
     parts.push(old.split(/[\\/]/).pop());
     plan.push({r, file:old, dest:parts.join('/')});
   });
-  return {plan, skip, segs};
+  return {plan, skip, segs, archSkip};
 }
 function showArchivePreview(){
-  const {plan,skip,segs}=archivePlan(), byDir={}, depth=Math.max(segs.length,1);
+  const {plan,skip,segs,archSkip}=archivePlan(), byDir={}, depth=Math.max(segs.length,1);
   plan.forEach(x=>{const d=x.dest.split('/').slice(0,depth).join(' / '); byDir[d]=(byDir[d]||0)+1;});
   const title=segs.map(s=>t('seg_'+s)).join(' / ')||t('seg_none');
-  const skipMsg=$('incun').checked?'':t('arch_preview_skip',{n:skip.length});
+  const skipMsg=(!$('incun').checked&&skip.length?t('arch_preview_skip',{n:skip.length}):'')+
+    (archSkip.length?t('arch_preview_archskip',{n:archSkip.length}):'');
   let html=`<h3>${t('arch_preview_h3',{path:title,n:plan.length,skip:skipMsg})}</h3><table>`;
   Object.entries(byDir).sort().forEach(([k,v])=>{html+=`<tr><td>${esc(k)}</td><td><b>${v}</b>${esc(t('arch_preview_noun'))}</td></tr>`;});
   if(!plan.length) html+='<tr><td>'+esc(t('arch_preview_empty'))+'</td></tr>';
@@ -1287,10 +1303,7 @@ $('bsetrating').onclick=()=>batchRating($('brating').value);
 $('export').onclick=exportCSV;
 $('exportindex').onclick=exportIndex;
 $('openfolder').onclick=()=>fetch('/api/open_folder');
-$('tidy').onclick=()=>{
-  document.body.classList.toggle('tidy');
-  $('tidy').textContent=document.body.classList.contains('tidy')?t('tidy_show'):t('tidy');
-};
+/* tidy state is initialised (and persisted) in the UI-state block at the end of this script */
 
 /* ---- view switching ---- */
 const VIEW_TITLES={photo:'nav_photo',tagx:'nav_tagx',hist:'nav_hist',audit:'nav_audit'};
@@ -1517,7 +1530,7 @@ $('redetect').onclick=async()=>{
 $('langsel').addEventListener('change',e=>{
   LANG=e.target.value;
   try{localStorage.setItem('tagger_lang',LANG);}catch(err){}
-  applyI18n(); refreshCSVList(); if(lastCaps) applyCaps(lastCaps); render();
+  applyI18n(); setTidy(document.body.classList.contains('tidy')); refreshCSVList(); if(lastCaps) applyCaps(lastCaps); render();
   if(curView==='tagx')renderTagxGrid();
   showView(curView);
   if($('modal').classList.contains('show'))renderModal();
@@ -1594,8 +1607,13 @@ function gotoFilter(id){
 }
 function renderFilterChips(){
   const box=$('filterchips'); if(!box)return;
-  if(tagxSrc!=='export'||$('expscope').value==='all'){box.innerHTML='';box.style.display='none';return;}
+  if(tagxSrc!=='export'){box.innerHTML='';box.style.display='none';return;}
   box.style.display='flex';
+  if($('expscope').value==='all'){
+    box.innerHTML='<span class="k">'+esc(t('gx_filters'))+(LANG==='zh'?'：':': ')+'</span>'+
+      '<button class="fchip none" onclick="gotoFilter(\'expscope\')">'+esc(t('gx_scope_all_hint'))+'</button>';
+    return;
+  }
   const chips=[];
   TAGX_FILTER_CONTROLS.forEach(id=>{
     const el=$(id); if(!el)return;
@@ -1617,6 +1635,8 @@ function renderGalleryHead(){
     :t('gx_export_hint',{n:exportScopeRows().length,scope:$('expscope').value==='all'?t('exp_all'):t('exp_filtered')});
   if($('tagxbulk'))$('tagxbulk').style.display=tagxSrc==='export'?'flex':'none';
   if($('txquick'))$('txquick').style.display=tagxSrc==='export'?'flex':'none';
+  const scopeAll=$('expscope').value==='all';
+  ['txpending','txreview','txreject'].forEach(id=>{const b=$(id);if(b){b.disabled=scopeAll;b.title=scopeAll?t('gx_quick_disabled'):'';}});
   $('txpending').classList.toggle('on',$('txhst').value==='__none');
   $('txreview').classList.toggle('on',$('txhst').value==='review');
   $('txreject').classList.toggle('on',$('txhst').value==='reject');
@@ -1710,7 +1730,7 @@ $('gxbr').onclick=()=>gxBulkMark('review');
 $('gxbx').onclick=()=>gxBulkMark('reject');
 $('gxbc').onclick=()=>gxBulkClear();
 
-$('expscope').addEventListener('change',()=>{renderGalleryHead();if(tagxSrc==='export')renderTagxGrid();});
+$('expscope').addEventListener('change',()=>render());
 loadRawFiles().catch(()=>{});
 
 /* ---- visual polish: light/dark theme (persisted, no i18n keys touched) ---- */
@@ -1728,19 +1748,52 @@ loadRawFiles().catch(()=>{});
   btn.onclick=()=>setTheme(document.body.classList.contains('light')?'dark':'light');
 })();
 
-/* ---- advanced toolbars: collapsed by default, persisted, i18n-aware ---- */
+/* Advanced toolbars live on Tagging & export and are wired in the UI-state block below. */
+
+/* ---- persisted UI state: tidy, per-page advanced tools, collapsible walls ---- */
 (function(){
-  const btn=$('advtoggle');
-  function setAdv(open){
-    document.body.classList.toggle('adv-collapsed',!open);
-    btn.dataset.i18n=open?'adv_less':'adv_more';
-    btn.textContent=t(btn.dataset.i18n);
-    try{localStorage.setItem('tagger_adv_open',open?'1':'0');}catch(e){}
+  function setTidy(on){
+    document.body.classList.toggle('tidy',on);
+    const b=$('tidy');
+    b.dataset.i18n=on?'tidy_show':'tidy';
+    b.textContent=t(b.dataset.i18n);
+    try{localStorage.setItem('tagger_tidy',on?'1':'0');}catch(e){}
   }
-  let open=false;
-  try{open=localStorage.getItem('tagger_adv_open')==='1';}catch(e){}
-  setAdv(open);
-  btn.onclick=()=>setAdv(document.body.classList.contains('adv-collapsed'));
+  window.setTidy=setTidy;
+  // Filter bars stay visible on first load (both pages must be able to filter photos);
+  // only advanced toolbars and the photo walls start collapsed. Tidy is remembered once used.
+  let tidy='0';
+  try{const v=localStorage.getItem('tagger_tidy');if(v==='0'||v==='1')tidy=v;}catch(e){}
+  setTidy(tidy==='1');
+  $('tidy').onclick=()=>setTidy(!document.body.classList.contains('tidy'));
+
+  const txbtn=$('txadvtoggle');
+  function setTxAdv(open){
+    if(open&&document.body.classList.contains('tidy'))setTidy(false);
+    document.body.classList.toggle('tx-adv-collapsed',!open);
+    txbtn.dataset.i18n=open?'adv_less':'adv_more';
+    txbtn.textContent=t(txbtn.dataset.i18n);
+    try{localStorage.setItem('tagger_txadv_open',open?'1':'0');}catch(e){}
+  }
+  let txopen=false;
+  try{txopen=localStorage.getItem('tagger_txadv_open')==='1';}catch(e){}
+  setTxAdv(txopen);
+  txbtn.onclick=()=>setTxAdv(document.body.classList.contains('tx-adv-collapsed'));
+
+  const WALLS=[{p:'photo',cls:'wall-photo-off'},{p:'tagx',cls:'wall-tagx-off'}];
+  function setWall(w,open,refresh){
+    document.body.classList.toggle(w.cls,!open);
+    try{localStorage.setItem('tagger_wall_'+w.p,open?'1':'0');}catch(e){}
+    if(refresh&&open){render();if(curView==='tagx'&&w.p==='tagx')renderTagxGrid();}
+  }
+  WALLS.forEach(w=>{
+    let open=false;
+    try{open=localStorage.getItem('tagger_wall_'+w.p)==='1';}catch(e){}
+    setWall(w,open,false);
+    $('wall'+w.p).onclick=()=>setWall(w,document.body.classList.contains(w.cls),true);
+  });
+  // A persisted open advanced toolbar must not be suppressed by a persisted tidy state.
+  if(!document.body.classList.contains('tx-adv-collapsed'))setTidy(false);
 })();
 </script>
 </body>
@@ -2121,6 +2174,8 @@ class Handler(BaseHTTPRequestHandler):
                             src = Path(item["file"])
                             if not src.is_file() or src.suffix.lower() not in IMAGE_EXTS:
                                 raise ValueError("源文件不存在或不是图片")
+                            if ARCHIVE_DIR.resolve() in src.resolve().parents:
+                                raise ValueError("源文件已在归档目录，不重复归档")
                             target = safe_dest(item["dest"])
                             final = move_one(src, target)
                             entry = {"ts": time.strftime("%Y-%m-%d %H:%M:%S"), "batch_id": batch_id,
