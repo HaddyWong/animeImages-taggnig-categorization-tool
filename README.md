@@ -28,6 +28,8 @@ animeImages-taggnig-categorization-tool\
 ├── requirements_torch.txt PyTorch official CPU-index dependencies
 ├── tagger_filter.py       Main tagging and confidence-filtering script
 ├── backfill_from_archive.py  Restore human review fields into a re-tagged CSV from archive folders
+├── rollback_to_raw.py     Move pending/broken archived images back to data\raw (dry run by default)
+├── 回退待复核到raw.bat / rollback_to_raw.bat   Double-click rollback wrapper (Chinese / English)
 ├── tagger_db.py           SQLite schema, migration, state history and 3-library index
 ├── review_gui.py          Local review workbench (stdlib HTTP server + single-page frontend)
 ├── tagger_thresholds.json Balanced-profile thresholds, editable without re-running the model
@@ -324,6 +326,17 @@ python\python.exe backfill_from_archive.py --csv "data\tagged\all_archived.csv"
 ```
 
 `backfill_from_archive.py` reads `<time>\<character>\<group>[/<ai_group>]\<file>` to restore `human_status` (通过/待定/剔除 → pass/review/reject), carries over `human_rating` and `human_note` from older CSVs via `_archive_log.jsonl`, and appends `archive_group`. It is idempotent and backs up the original CSV once to `data\review\<stem>_pre_backfill.csv`.
+
+### Rolling back incompletely tagged archived images to `raw`
+
+Images already auto-accepted (`status=auto_accept`) do not need re-tagging. To pull only the remaining ones back for manual work, double-click `rollback_to_raw.bat` (Chinese: `回退待复核到raw.bat`), or run:
+
+```bash
+python\python.exe rollback_to_raw.py --scope review --lang en        # dry run, no changes
+python\python.exe rollback_to_raw.py --apply --scope review --lang en # execute
+```
+
+The default `review` scope selects archived rows with `status=review`, broken paths, or empty `human_status`, **moves** (never deletes) them into `data\raw`, and updates SQLite (`archived=0`, `human_status=''`, `state_history`), `_archive_log.jsonl`, and `data\tagged\all_archived.csv` in sync. Use `--scope broken` for broken/unreviewed only, or `--scope all` for the whole archive. Then filter **Unarchived / Human: Unreviewed** in the workbench and finish the manual decisions — no extra auto-tagging pass required.
 
 ---
 

@@ -28,6 +28,8 @@ animeImages-taggnig-categorization-tool\
 ├── requirements_torch.txt PyTorch 官方 CPU 源依赖清单
 ├── tagger_filter.py       打标与置信度筛选主脚本
 ├── backfill_from_archive.py  从归档目录回填人工判定到重新打标的 CSV
+├── rollback_to_raw.py     把待复核/失效的归档图退回 data\raw（默认预览）
+├── 回退待复核到raw.bat / rollback_to_raw.bat  双击执行回退（中文 / 英文提示）
 ├── tagger_db.py           SQLite 表结构、迁移、状态历史与三库索引
 ├── review_gui.py          本地复核台（Python 标准库 HTTP 服务 + 单页前端）
 ├── tagger_thresholds.json 均衡档阈值配置，可调而不必重跑模型
@@ -330,6 +332,17 @@ python\python.exe backfill_from_archive.py --csv "data\tagged\all_archived.csv"
 ```
 
 `backfill_from_archive.py` 按 `<时间>\<角色>\<分组>[/<AI归属>]\<文件名>` 回填 `human_status`（通过/待定/剔除 → pass/review/reject），通过 `_archive_log.jsonl` 从旧 CSV 继承 `human_rating` 与 `human_note`，并追加 `archive_group` 列。脚本幂等，首次运行会把原 CSV 备份到 `data\review\<原名>_pre_backfill.csv`。
+
+### 把「打标不完全」的归档图退回 raw 人工处理
+
+已自动通过（`status=auto_accept`）的图片不用重复打标；只需要重判时，双击 `回退待复核到raw.bat`（英文：`rollback_to_raw.bat`），或命令行执行：
+
+```bash
+python\python.exe rollback_to_raw.py --scope review --lang zh        # 预览，不动文件
+python\python.exe rollback_to_raw.py --apply --scope review --lang zh # 执行
+```
+
+默认 `review` 口径选出 `status=review`、路径失效或 `human_status` 为空的归档图，**移动**（不删除）到 `data\raw`，并同步更新 SQLite（`archived=0`、`human_status=''`、记录 `state_history`）、`_archive_log.jsonl` 与 `data\tagged\all_archived.csv`。`--scope broken` 只挑路径失效/未人工复核，`--scope all` 退回全部归档图。随后在复核台筛「未归档 / 人工：未复核」逐张人工判定即可，无需重新自动打标。
 
 ---
 
