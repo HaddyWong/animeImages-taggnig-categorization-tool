@@ -1760,8 +1760,8 @@ loadRawFiles().catch(()=>{});
     try{localStorage.setItem('tagger_tidy',on?'1':'0');}catch(e){}
   }
   window.setTidy=setTidy;
-  // Filter bars stay visible on first load (both pages must be able to filter photos);
-  // only advanced toolbars and the photo walls start collapsed. Tidy is remembered once used.
+  // Filter bars and photo walls stay visible on first load; only advanced toolbars start collapsed.
+  // Users may collapse a wall via its icon button, and that choice is remembered.
   let tidy='0';
   try{const v=localStorage.getItem('tagger_tidy');if(v==='0'||v==='1')tidy=v;}catch(e){}
   setTidy(tidy==='1');
@@ -1783,12 +1783,12 @@ loadRawFiles().catch(()=>{});
   const WALLS=[{p:'photo',cls:'wall-photo-off'},{p:'tagx',cls:'wall-tagx-off'}];
   function setWall(w,open,refresh){
     document.body.classList.toggle(w.cls,!open);
-    try{localStorage.setItem('tagger_wall_'+w.p,open?'1':'0');}catch(e){}
+    try{localStorage.setItem('tagger_wall2_'+w.p,open?'1':'0');}catch(e){}
     if(refresh&&open){render();if(curView==='tagx'&&w.p==='tagx')renderTagxGrid();}
   }
   WALLS.forEach(w=>{
-    let open=false;
-    try{open=localStorage.getItem('tagger_wall_'+w.p)==='1';}catch(e){}
+    let open=true;
+    try{const v=localStorage.getItem('tagger_wall2_'+w.p);if(v==='0'||v==='1')open=v==='1';}catch(e){}
     setWall(w,open,false);
     $('wall'+w.p).onclick=()=>setWall(w,document.body.classList.contains(w.cls),true);
   });
