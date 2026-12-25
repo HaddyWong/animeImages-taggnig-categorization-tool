@@ -11,13 +11,16 @@
 ## 1. 目录结构
 
 ```text
-comfyui-tagger\
+animeImages-taggnig-categorization-tool\
 ├── 启动复核台.bat          双击：打开本地 Web 复核台（中文界面，缺依赖自动安装）
 ├── start_review.bat       双击：打开本地 Web 复核台（英文界面，缺依赖自动安装）
 ├── 一键打标.bat            双击：打标 data\raw 并导出 CSV（中文提示，支持拖入文件夹）
 ├── tag_images.bat         双击：打标 data\raw 并导出 CSV（英文提示，支持拖入文件夹）
 ├── 安装依赖.bat            双击：从官方渠道下载 Python 与依赖（中文提示）
 ├── install_deps.bat       双击：从官方渠道下载 Python 与依赖（英文提示）
+├── 下载模型权重.bat        双击：从官方渠道拉取 PixAI Tagger 模型权重（中文提示）
+├── download_models.bat    双击：从官方渠道拉取 PixAI Tagger 模型权重（英文提示）
+├── download_models.py     模型权重下载脚本（--lang / --mirror / --force）
 ├── README.md / README_CN.md   英文 / 中文文档
 ├── gpu_python.txt.example 手动指定 GPU Python 路径的模板（复制为 gpu_python.txt 使用）
 ├── .gitignore             排除 Python 运行时、模型权重与图片数据
@@ -47,7 +50,7 @@ comfyui-tagger\
 
 ### 2.1 新电脑首次使用（最省事）
 
-1. 把整个 `comfyui-tagger` 文件夹拷到目标 Windows x64 机器。
+1. 把整个 `animeImages-taggnig-categorization-tool` 文件夹拷到目标 Windows x64 机器。
 2. 把待处理图片放进 `data\raw`（或直接拖文件夹到 `一键打标.bat` 图标上）。
 3. **双击 `一键打标.bat` / `启动复核台.bat`（中文），或 `tag_images.bat` / `start_review.bat`（英文）**。
    - 脚本会检测 `python\python.exe` 和依赖是否齐全；缺失时自动调用 `安装依赖.bat` 或 `install_deps.bat`，从官方渠道下载并按顺序安装，无需手动敲命令。
@@ -59,11 +62,17 @@ comfyui-tagger\
 
 `python\Lib\site-packages` 约 2 GB。若要减小拷贝体积，可以在分发副本中删除该目录，**保留 `python\python.exe` 和 `python312._pth`**；目标机首次双击任一 bat 会自动补齐依赖。也可以连 `python\` 整个删掉，安装脚本会从 `python.org` 下载官方 Python 3.12.10 embeddable 包并配置好 `_pth`。
 
-`models\pixai-tagger-v1.0` 建议随包分发（1.9 GB），避免每台机器重复下载；若确实需要重新下载，走镜像：
+`models\pixai-tagger-v1.0` 建议随包分发（1.9 GB），避免每台机器重复下载。新克隆 / 瘦身包里，直接**双击 `下载模型权重.bat`（中文）或 `download_models.bat`（英文）**，即可从 Hugging Face 官方源把 `pixai-labs/pixai-tagger-v1.0`（约 1.9 GB）拉取到 `models\pixai-tagger-v1.0\`；脚本会自动建目录、缺 `huggingface_hub` 时补装，并在关键文件齐全时跳过下载。
 
-```bash
-HF_ENDPOINT=https://hf-mirror.com huggingface_hub snapshot_download pixai-labs/pixai-tagger-v1.0
-```
+两个 bat 支持透传参数给 `download_models.py`：
+
+| 用途 | 用法 |
+|---|---|
+| 走镜像（官方源慢或被挡） | `下载模型权重.bat --mirror` / `download_models.bat --mirror` |
+| 重新校验 / 重下 | `下载模型权重.bat --force` / `download_models.bat --force` |
+| 进阶：命令行调用 | `python\python.exe download_models.py --lang zh --mirror` |
+
+镜像源为 `https://hf-mirror.com`；也可以自行设置 `HF_ENDPOINT` 环境变量。下载受阻时先开启代理再运行。
 
 ### 2.3 手动安装依赖
 
@@ -91,6 +100,7 @@ HF_ENDPOINT=https://hf-mirror.com huggingface_hub snapshot_download pixai-labs/p
 | 复核台 | `启动复核台.bat` | `start_review.bat` |
 | 批量打标 | `一键打标.bat` | `tag_images.bat` |
 | 依赖安装 | `安装依赖.bat` | `install_deps.bat` |
+| 模型权重拉取 | `下载模型权重.bat` | `download_models.bat` |
 
 ### `一键打标.bat` / `tag_images.bat`
 
@@ -113,6 +123,12 @@ python\python.exe review_gui.py --port 8766 --lang en
 
 - 单独运行用于修复环境或手动重装；幂等，已满足的依赖会跳过。
 - 被另两个启动脚本自动调用时带 `/auto` 参数，成功后不暂停直接继续。
+
+### `下载模型权重.bat` / `download_models.bat`
+
+- 通过 `download_models.py` 拉取 `pixai-labs/pixai-tagger-v1.0` 到 `models\pixai-tagger-v1.0\`；幂等，文件齐全时跳过。
+- 只依赖 `huggingface_hub`（缺失时自动从官方 PyPI 补装），不必为了下权重先装体积更大的 CPU 版 torch。
+- 支持透传 `--mirror`、`--force` 等参数（`下载模型权重.bat --mirror`）。
 
 ---
 

@@ -11,13 +11,16 @@ It runs completely independently of ComfyUI and never modifies any existing Comf
 ## 1. Directory Layout
 
 ```text
-comfyui-tagger\
+animeImages-taggnig-categorization-tool\
 ├── 启动复核台.bat          Double-click: launch the Web review workbench (Chinese UI, auto-installs deps)
 ├── start_review.bat       Double-click: launch the Web review workbench (English UI, auto-installs deps)
 ├── 一键打标.bat            Double-click: tag data\raw and export CSV (Chinese console, accepts a dragged folder)
 ├── tag_images.bat         Double-click: tag data\raw and export CSV (English console, accepts a dragged folder)
 ├── 安装依赖.bat            Double-click: install Python + dependencies from official sources (Chinese output)
 ├── install_deps.bat       Double-click: install Python + dependencies from official sources (English output)
+├── 下载模型权重.bat        Double-click: download PixAI Tagger model weights (Chinese output)
+├── download_models.bat    Double-click: download PixAI Tagger model weights (English output)
+├── download_models.py     Model download helper (--lang / --mirror / --force)
 ├── README.md / README_CN.md   English / Chinese documentation
 ├── gpu_python.txt.example Template for manual GPU Python path (copy to gpu_python.txt)
 ├── .gitignore             Keeps Python runtime, model weights and image data out of git
@@ -47,7 +50,7 @@ comfyui-tagger\
 
 ### 2.1 First run on a new Windows machine (easiest)
 
-1. Copy the entire `comfyui-tagger` folder to the target Windows x64 machine.
+1. Copy the entire `animeImages-taggnig-categorization-tool` folder to the target Windows x64 machine.
 2. Put images into `data\raw` (or drag any image folder onto the `一键打标.bat` icon).
 3. **Double-click `一键打标.bat` / `启动复核台.bat` (Chinese) or `tag_images.bat` / `start_review.bat` (English)**.
    - Each script checks whether `python\python.exe` and all dependencies are present. If anything is missing, it automatically calls `安装依赖.bat` or `install_deps.bat` to download and install from official sources — no command line needed.
@@ -58,11 +61,17 @@ comfyui-tagger\
 
 `python\Lib\site-packages` is roughly 2 GB. To reduce copy size, delete that directory in the distribution copy while **keeping `python\python.exe` and `python312._pth`**; the first double-click on the target machine restores dependencies automatically. You can even delete the whole `python\` folder — the installer will download the official Python 3.12.10 embeddable package from `python.org` and configure `_pth` for you.
 
-We recommend shipping `models\pixai-tagger-v1.0` with the package (1.9 GB) so each machine does not need to re-download it. If you do need to fetch it again, use a mirror:
+We recommend shipping `models\pixai-tagger-v1.0` with the package (1.9 GB) so each machine does not need to re-download it. On a fresh clone / slim package, **double-click `下载模型权重.bat` (Chinese) or `download_models.bat` (English)** to pull `pixai-labs/pixai-tagger-v1.0` (~1.9 GB) from the official Hugging Face Hub into `models\pixai-tagger-v1.0\`. It auto-creates folders, installs `huggingface_hub` if needed, and skips downloading when all required files are already present.
 
-```bash
-HF_ENDPOINT=https://hf-mirror.com huggingface_hub snapshot_download pixai-labs/pixai-tagger-v1.0
-```
+Extra arguments are passed through to `download_models.py`:
+
+| Usage | Command |
+|---|---|
+| Mirror (if Hugging Face is slow/blocked) | `下载模型权重.bat --mirror` / `download_models.bat --mirror` |
+| Re-check / re-download | `下载模型权重.bat --force` / `download_models.bat --force` |
+| Advanced: manual CLI | `python\python.exe download_models.py --lang en --mirror` |
+
+The mirror uses `https://hf-mirror.com`; you can also set `HF_ENDPOINT` yourself. Enable your proxy before running if downloads are blocked.
 
 ### 2.3 Manual dependency installation
 
@@ -90,6 +99,7 @@ Every entrypoint has a Chinese and an English launcher; the language you launch 
 | Review workbench | `启动复核台.bat` | `start_review.bat` |
 | Batch tagging | `一键打标.bat` | `tag_images.bat` |
 | Dependency installer | `安装依赖.bat` | `install_deps.bat` |
+| Model weights downloader | `下载模型权重.bat` | `download_models.bat` |
 
 ### `一键打标.bat` / `tag_images.bat`
 
@@ -111,6 +121,12 @@ python\python.exe review_gui.py --port 8766 --lang en
 ### `安装依赖.bat` / `install_deps.bat`
 
 - Standalone environment repair / reinstall; called automatically with `/auto` by the launchers above (skips the trailing pause on success).
+
+### `下载模型权重.bat` / `download_models.bat`
+
+- Pulls `pixai-labs/pixai-tagger-v1.0` into `models\pixai-tagger-v1.0\` via `download_models.py`; idempotent (skips when already complete).
+- Only needs `huggingface_hub` (installed automatically from official PyPI if missing); does not download the larger CPU torch just to fetch weights.
+- Extra args such as `--mirror` and `--force` are forwarded (`下载模型权重.bat --mirror`).
 
 ---
 
