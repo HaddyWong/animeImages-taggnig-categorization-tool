@@ -1,6 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
+for %%D in (data\raw data\tagged data\review data\thumbs data\archived models\pixai-tagger-v1.0) do if not exist "%%D" mkdir "%%D"
 set "PY=%~dp0python\python.exe"
 set "PYDIR=%~dp0python"
 set "PYPI=https://pypi.org/simple"

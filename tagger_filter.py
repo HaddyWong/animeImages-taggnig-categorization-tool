@@ -1,8 +1,8 @@
 """Anime tagger + confidence-based dataset filter (Phase A).
 
-Uses pixai-labs/pixai-tagger-v1.0 in an isolated venv on F: drive.
+Uses pixai-labs/pixai-tagger-v1.0 with the bundled portable Python.
 Balanced profile: high-confidence -> auto_accept, uncertain -> review,
-non-anime / empty -> reject. Thresholds live in thresholds.json so they can
+non-anime / empty -> reject. Thresholds live in tagger_thresholds.json so they can
 be tuned without re-running the model if raw scores are exported.
 """
 import argparse
@@ -162,7 +162,17 @@ MSG = {
 }
 
 
+def ensure_dirs(base: Path):
+    """Create the full portable folder skeleton if missing (fresh clone / slim package)."""
+    for rel in (
+        "data/raw", "data/tagged", "data/review", "data/thumbs",
+        "data/archived", "models/pixai-tagger-v1.0",
+    ):
+        (base / rel).mkdir(parents=True, exist_ok=True)
+
+
 def main():
+    ensure_dirs(Path(__file__).resolve().parent)
     ap = argparse.ArgumentParser()
     base = Path(__file__).resolve().parent
     default_out = base / "data" / "tagged" / ("auto_" + time.strftime("%Y%m%d_%H%M%S") + ".csv")

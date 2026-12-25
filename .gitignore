@@ -3,9 +3,17 @@ python/
 *_embed.zip
 _get-pip.py
 
-# 模型权重与图片数据（体积大，不入库）
+# 模型权重与图片数据（体积大，不入库；仅保留 .gitkeep 目录骨架）
 models/
+!models/
+models/**
+!models/**/
+!models/**/.gitkeep
 data/
+!data/
+data/**
+!data/**/
+!data/**/.gitkeep
 
 # 本机专用配置（提交 gpu_python.txt.example 作为模板）
 gpu_python.txt

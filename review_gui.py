@@ -1021,7 +1021,8 @@ def main():
     RAW_DIR = base_data / "raw"
     ARCHIVE_DIR = base_data / "archived"
     ARCHIVE_LOG = ARCHIVE_DIR / "_archive_log.jsonl"
-    for d in (TAG_DIR, THUMB_DIR, RAW_DIR, ARCHIVE_DIR):
+    for d in (base_data, TAG_DIR, THUMB_DIR, RAW_DIR, ARCHIVE_DIR,
+              base_data / "review", BASE_DIR / "models" / "pixai-tagger-v1.0"):
         d.mkdir(parents=True, exist_ok=True)
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://127.0.0.1:{args.port}"

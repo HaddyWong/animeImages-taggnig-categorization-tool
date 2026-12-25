@@ -38,6 +38,8 @@ comfyui-tagger\
 ```
 
 > All script paths are resolved relative to their own location; there are no hardcoded drive letters. The entire folder is portable across Windows x64 machines.
+>
+> A fresh git clone already ships the folder skeleton (`.gitkeep` placeholders). Every `.bat` launcher and both Python scripts also create any missing `data\*` and `models\pixai-tagger-v1.0` directories automatically — no manual setup needed (you only need to supply the model weights and images).
 
 ---
 
