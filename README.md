@@ -57,7 +57,7 @@ animeImages-taggnig-categorization-tool\
 3. **Double-click `一键打标.bat` / `启动复核台.bat` (Chinese) or `tag_images.bat` / `start_review.bat` (English)**.
    - Each script checks whether `python\python.exe` and all dependencies are present. If anything is missing, it automatically calls `安装依赖.bat` or `install_deps.bat` to download and install from official sources — no command line needed.
    - If downloads are slow or blocked, enable your proxy before double-clicking; `pip` automatically honors system proxy environment variables.
-4. Once tagging finishes, the workbench lists every CSV in `data\tagged\` and loads the newest one automatically.
+4. Once tagging finishes, the workbench lists every CSV in `data\tagged\` and automatically opens the newest CSV whose image paths are valid (or recoverable from the archive log), so stale history CSVs are not loaded by mistake.
 
 ### 2.2 Slimming the package for distribution (optional)
 
@@ -205,7 +205,8 @@ The workbench ships with a full Chinese/English dictionary (`I18N` in `review_gu
 
 ### Importing CSVs
 
-- The "load server CSV" dropdown lists all CSVs in `data\tagged\`; the newest is loaded by default.
+- The "load server CSV" dropdown lists all CSVs in `data\tagged\`; on startup the workbench picks the most recent file whose `file` paths all resolve (preferring files with zero missing images), rather than simply the last filename alphabetically.
+- If a loaded CSV still points to paths that were later archived, the workbench resolves them via `data\archived\_archive_log.jsonl` (keeping `original_file`) and shows a hint; export the CSV to persist the corrected paths.
 - Use "Select CSV" or drag a CSV onto the page; images are resolved from each row's `file` column, so CSVs from any local path work.
 
 ### Filters (combinable)

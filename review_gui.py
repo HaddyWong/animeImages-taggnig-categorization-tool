@@ -259,7 +259,7 @@ const I18N={
     card_pass:'通过', card_maybe:'待定', card_reject:'剔除', card_char:'角色', card_rating:'分级', card_ip:'IP',
     card_ai:'AI 生成', card_assist:'辅助', card_photo:'照片', empty_filter:'没有符合条件的图片（可调整上方筛选条件）', img_missing:'图片缺失',
     stat:'总 <b>{total}</b> · 自动(通过 <b>{aok}</b>/待复核 <b>{arev}</b>/剔除 <b>{arej}</b>) · 人工(通过 <b>{hok}</b>/待定 <b>{hrev}</b>/剔除 <b>{hrej}</b>/未复核 <b>{hnone}</b>) · 分级(合理 <b>{jok}</b>/留意 <b>{jwarn}</b>/边界冲突 <b>{jbad}</b>/人工修正 <b>{hr}</b>) · AI(高 <b>{aih}</b>/疑 <b>{ail}</b>/辅助 <b>{aia}</b>) · 显示 <b>{shown}</b>',
-    hint_imported:'已导入 {name}，共 {n} 条', hint_marked:'已标记 1 条为{val}', hint_batch:'已一键{val} {n} 条', hint_cleared:'已清除 {n} 条人工标记', hint_undo:'已撤销上次批量操作（{n} 条）',
+    hint_imported:'已导入 {name}，共 {n} 条', hint_resolved:'已按归档日志修正 {n} 条图片路径（显示用，导出 CSV 可保存）', hint_marked:'已标记 1 条为{val}', hint_batch:'已一键{val} {n} 条', hint_cleared:'已清除 {n} 条人工标记', hint_undo:'已撤销上次批量操作（{n} 条）',
     hint_rating:'已将 1 条人工分级设为 {val}', hint_rating_reset:'已恢复 1 条自动分级',
     hint_batch_rating:'已批量设置 {n} 条分级为 {val}', hint_batch_rating_reset:'已恢复 {n} 条自动分级',
     csv_no_file:'CSV 缺少 file 列', csv_read_fail:'读取失败',
@@ -302,7 +302,7 @@ const I18N={
     card_pass:'Pass', card_maybe:'Maybe', card_reject:'Reject', card_char:'Character', card_rating:'Rating', card_ip:'IP',
     card_ai:'AI gen', card_assist:'Assist', card_photo:'Photo', empty_filter:'No matching images (adjust the filters above)', img_missing:'Image missing',
     stat:'Total <b>{total}</b> · Auto(pass <b>{aok}</b>/review <b>{arev}</b>/reject <b>{arej}</b>) · Human(pass <b>{hok}</b>/maybe <b>{hrev}</b>/reject <b>{hrej}</b>/unreviewed <b>{hnone}</b>) · Rating(OK <b>{jok}</b>/caution <b>{jwarn}</b>/borderline <b>{jbad}</b>/manual <b>{hr}</b>) · AI(high <b>{aih}</b>/likely <b>{ail}</b>/assisted <b>{aia}</b>) · Shown <b>{shown}</b>',
-    hint_imported:'Imported {name}, {n} rows', hint_marked:'Marked 1 row as {val}', hint_batch:'Bulk marked {n} rows as {val}', hint_cleared:'Cleared {n} human marks', hint_undo:'Undid last bulk action ({n} rows)',
+    hint_imported:'Imported {name}, {n} rows', hint_resolved:'Resolved {n} image paths from the archive log (display only; export CSV to save)', hint_marked:'Marked 1 row as {val}', hint_batch:'Bulk marked {n} rows as {val}', hint_cleared:'Cleared {n} human marks', hint_undo:'Undid last bulk action ({n} rows)',
     hint_rating:'Set manual rating for 1 row to {val}', hint_rating_reset:'Restored auto rating for 1 row',
     hint_batch_rating:'Bulk set rating to {val} for {n} rows', hint_batch_rating_reset:'Restored auto rating for {n} rows',
     csv_no_file:'CSV is missing the file column', csv_read_fail:'Read failed',
@@ -403,6 +403,21 @@ function loadText(text,name){
   undoStack=[]; $('bundo').disabled=true;
   $('hint').textContent=t('hint_imported',{name,n:rows.length});
   render();
+  resolvePaths();
+}
+async function resolvePaths(){
+  try{
+    const files=rows.map(r=>r.file).filter(Boolean);
+    if(!files.length)return 0;
+    const d=await fetch('/api/resolve_paths',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({files})}).then(r=>r.json());
+    const mp=d.map||{};
+    let n=0;
+    rows.forEach(r=>{const to=mp[r.file]; if(to){r.original_file=r.original_file||r.file; r.file=to; n++;}});
+    if(n && !cols.includes('original_file')) cols.push('original_file');
+    if(n){$('hint').textContent=t('hint_resolved',{n});render();}
+    return n;
+  }catch(e){return 0;}
 }
 async function loadServer(name){
   const r=await fetch('/api/csv?name='+encodeURIComponent(name));
@@ -783,10 +798,13 @@ document.addEventListener('keydown',e=>{
     else if(e.key==='ArrowLeft'){e.preventDefault();modalStep(-1);}
   }
 });
-fetch('/api/csvs').then(r=>r.json()).then(list=>{
+fetch('/api/csv_info').then(r=>r.json()).then(list=>{
   const s=$('servercsvs');
-  list.forEach(n=>{const o=document.createElement('option');o.value=n;o.textContent=n;s.appendChild(o);});
-  if(list.length){ const pick=list.slice().sort().pop(); lastCSV=pick; loadServer(pick); }
+  list.forEach(x=>{const o=document.createElement('option');o.value=x.name;o.textContent=x.name;s.appendChild(o);});
+  const ok=list.filter(x=>x.rows>0 && x.valid+x.recoverable>=x.rows);
+  const perfect=ok.filter(x=>x.valid===x.rows);
+  const pool=(perfect.length?perfect:ok).sort((a,b)=>b.mtime-a.mtime);
+  if(pool.length){ const pick=pool[0].name; lastCSV=pick; loadServer(pick); }
 });
 </script>
 </body>
@@ -809,6 +827,12 @@ def archive_entries():
         except Exception:
             pass
     return out
+
+
+def archive_path_map():
+    """Original raw path -> current archived path, based on the archive log."""
+    return {e["from"]: e["to"] for e in archive_entries()
+            if e.get("from") and e.get("to")}
 
 
 PROBE_CODE = (
@@ -1021,6 +1045,22 @@ class Handler(BaseHTTPRequestHandler):
             files = sorted(p.name for p in TAG_DIR.glob("*.csv")) if TAG_DIR.exists() else []
             self.send_bytes(json.dumps(files, ensure_ascii=False).encode("utf-8"), "application/json")
             return
+        if u.path == "/api/csv_info":
+            fmap = archive_path_map()
+            out = []
+            for p in sorted(TAG_DIR.glob("*.csv")) if TAG_DIR.exists() else []:
+                try:
+                    with p.open(encoding="utf-8-sig", newline="") as f:
+                        files = [r.get("file", "") for r in csv.DictReader(f)]
+                except Exception:
+                    files = []
+                valid = sum(1 for fp in files if fp and Path(fp).is_file())
+                rec = sum(1 for fp in files if fp and not Path(fp).is_file()
+                          and fmap.get(fp) and Path(fmap[fp]).is_file())
+                out.append({"name": p.name, "mtime": p.stat().st_mtime,
+                            "rows": len(files), "valid": valid, "recoverable": rec})
+            self.send_bytes(json.dumps(out, ensure_ascii=False).encode("utf-8"), "application/json")
+            return
         if u.path == "/api/csv":
             name = qs.get("name", [""])[0]
             if not SAFE_NAME.match(name) or not name.lower().endswith(".csv"):
@@ -1123,6 +1163,19 @@ class Handler(BaseHTTPRequestHandler):
                 remain = [e for e in entries if id(e) not in done]
                 ARCHIVE_LOG.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in remain), encoding="utf-8")
                 self.send_json({"batch_id": batch_id, "restored": restored, "errors": errors})
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
+            return
+        if self.path == "/api/resolve_paths":
+            try:
+                data = self.read_json()
+                fmap = archive_path_map()
+                mp = {}
+                for fp in data.get("files", []):
+                    to = fmap.get(fp)
+                    if to and not Path(fp).is_file() and Path(to).is_file():
+                        mp[fp] = to
+                self.send_json({"map": mp})
             except Exception as e:
                 self.send_json({"error": str(e)}, code=400)
             return
