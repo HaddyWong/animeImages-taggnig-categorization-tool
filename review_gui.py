@@ -143,6 +143,7 @@ body.light .bar-label{background:rgba(76,99,230,.09);border-color:rgba(76,99,230
 .k{color:var(--muted);font-size:11px}
 #tagstatus{font-size:11px;color:var(--accent);max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 body.tidy .collapsible{display:none!important}
+body.tidy .chiprow{display:none!important}
 body.adv-collapsed .bar.advanced{display:none!important}
 .advbtn{border-color:transparent;background:transparent;color:var(--accent);font-weight:650;font-size:12px}
 .advbtn::after{content:'⌄';margin-left:5px;font-size:15px;line-height:1;display:inline-block;transition:transform .18s}
@@ -311,6 +312,7 @@ body.light #close{background:rgba(255,255,255,.92);color:var(--fg);border-color:
 .fchip{height:24px;padding:0 9px;font-size:11px;border-radius:999px;background:var(--card-hi);border-color:var(--border-soft);color:var(--muted)}
 .fchip:hover{color:var(--accent);border-color:var(--accent)}
 .fchip.none{border-style:dashed;background:transparent}
+.fchip.on{background:var(--grad);color:#fff;border-color:transparent;font-weight:650}
 .chipkey{font-weight:700;color:var(--accent);margin-right:5px}
 /* ---- inline marking on the tagging-page preview tiles ---- */
 .chiprow .grow{margin-left:auto}
@@ -414,23 +416,6 @@ body.light .tile .acts{background:rgba(30,50,90,.025)}
     <span class="stat" id="stat"></span>
   </div>
   <div class="bar collapsible advanced">
-    <span class="bar-label" data-i18n="bulk_label">批量</span>
-    <span class="k"><span data-i18n="bulk_before">一键操作（仅作用于当前筛选</span> <b id="fcount">0</b> <span data-i18n="bulk_after">条）：</span></span>
-    <button id="ba" data-i18n="ba">全部通过 (A)</button>
-    <button id="br" data-i18n="br">全部剔除 (D)</button>
-    <button id="bclear" data-i18n="bclear">清除人工标记</button>
-    <button id="bundo" disabled data-i18n="bundo">撤销上次批量</button>
-    <span class="bar-sep"></span>
-    <select id="brating" data-i18n-title="brating_title">
-      <option value="rating:s" data-i18n="rst_s">分级 s（安全）</option>
-      <option value="rating:q" data-i18n="rst_q">分级 q（存疑）</option>
-      <option value="rating:e" data-i18n="rst_e">分级 e（露骨）</option>
-      <option value="" data-i18n="rating_auto">恢复自动</option>
-    </select>
-    <button id="bsetrating" data-i18n="bsetrating">应用分级</button>
-    <span class="k" id="hint"></span>
-  </div>
-  <div class="bar collapsible advanced">
     <span class="bar-label" data-i18n="side_photo">照片管理</span>
     <span class="k" data-i18n="archive_label">归档：</span>
     <select id="archscope" data-i18n-title="arch_scope_title">
@@ -515,18 +500,80 @@ body.light .tile .acts{background:rgba(30,50,90,.025)}
     <button id="exportindex" data-i18n="export_index">导出三库索引</button>
     <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
   </div>
-  <div class="bar" id="tagxfilter">
+  <div class="bar collapsible" id="tagxfilter">
     <span class="bar-label" data-i18n="filter_label">筛选</span>
-    <input type="text" id="tagxq" data-i18n-ph="search">
-    <select id="trd" data-i18n-title="trd_title">
+    <input type="text" id="txq" data-i18n-ph="gx_search_ph">
+    <select id="txhst" data-i18n-title="hst_title">
+      <option value="" data-i18n="hst_all">全部人工状态</option>
+      <option value="__none" data-i18n="hst_none">人工：未复核</option>
+      <option value="pass" data-i18n="hst_pass">人工：通过</option>
+      <option value="review" data-i18n="hst_review">人工：待定</option>
+      <option value="reject" data-i18n="hst_reject">人工：剔除</option>
+    </select>
+    <select id="txast" data-i18n-title="ast_title">
+      <option value="" data-i18n="ast_all">全部自动判定</option>
+      <option value="auto_accept" data-i18n="ast_auto_accept">自动：通过</option>
+      <option value="review" data-i18n="ast_review">自动：待复核</option>
+      <option value="reject" data-i18n="ast_reject">自动：剔除</option>
+    </select>
+    <select id="txrst" data-i18n-title="rst_title">
+      <option value="" data-i18n="rst_all">全部分级</option>
+      <option value="rating:s" data-i18n="rst_s">分级 s（安全）</option>
+      <option value="rating:q" data-i18n="rst_q">分级 q（存疑）</option>
+      <option value="rating:e" data-i18n="rst_e">分级 e（露骨）</option>
+      <option value="__none" data-i18n="rst_none">无分级</option>
+    </select>
+    <select id="txjst" data-i18n-title="jst_title">
+      <option value="" data-i18n="jst_all">全部分级判定</option>
+      <option value="ok" data-i18n="jst_ok">分级合理</option>
+      <option value="warn" data-i18n="jst_warn">需留意</option>
+      <option value="bad" data-i18n="jst_bad">边界/冲突</option>
+      <option value="none" data-i18n="jst_none">无分数</option>
+    </select>
+    <select id="txaist" data-i18n-title="aist_title">
+      <option value="" data-i18n="aist_all">全部 AI 信号</option>
+      <option value="high_ai" data-i18n="aist_high_ai">高置信 AI 生成</option>
+      <option value="likely_ai" data-i18n="aist_likely_ai">疑似 AI 生成</option>
+      <option value="ai_assisted" data-i18n="aist_ai_assisted">疑似 AI 辅助</option>
+      <option value="none" data-i18n="aist_none">无 AI 信号</option>
+    </select>
+    <select id="txarc" data-i18n-title="arc_title">
+      <option value="" data-i18n="arc_all">全部归档状态</option>
+      <option value="unarchived" data-i18n="arc_unarchived">未归档</option>
+      <option value="archived" data-i18n="arc_archived">已归档</option>
+    </select>
+    <select id="txtrd" data-i18n-title="trd_title">
       <option value="" data-i18n="trd_all">全部训练状态</option>
       <option value="untrained" data-i18n="trd_untrained">未训练</option>
       <option value="trained" data-i18n="trd_trained">已训练</option>
     </select>
-    <select id="dssel" data-i18n-title="ds_title">
+    <select id="txds" data-i18n-title="ds_title">
       <option value="" data-i18n="ds_all">全部批次</option>
     </select>
-    <span class="k tip" data-i18n="gx_filter_hint">作用于导出范围与预览</span>
+    <input type="number" id="txtcmin" min="0" style="width:92px" data-i18n-ph="tc_ph" data-i18n-title="tc_title">
+    <input type="number" id="txtcmax" min="0" style="width:64px" data-i18n-title="tcmax_title">
+    <input type="date" id="txdfrom" style="width:140px" data-i18n-title="dfrom_title">
+    <input type="date" id="txdto" style="width:140px" data-i18n-title="dto_title">
+    <button id="txclear" class="fchip none" data-i18n="gx_clear_filters">清除筛选</button>
+    <span class="k tip" data-i18n="gx_filter_hint">本页筛选独立，作用于导出范围与预览</span>
+    <span class="k" id="txstat" style="margin-left:auto"></span>
+  </div>
+  <div class="bar collapsible">
+    <span class="bar-label" data-i18n="bulk_label">批量</span>
+    <span class="k"><span data-i18n="bulk_before">一键操作（仅作用于当前筛选</span> <b id="fcount">0</b> <span data-i18n="bulk_after">条）：</span></span>
+    <button id="ba" data-i18n="ba">全部通过 (A)</button>
+    <button id="br" data-i18n="br">全部剔除 (D)</button>
+    <button id="bclear" data-i18n="bclear">清除人工标记</button>
+    <button id="bundo" disabled data-i18n="bundo">撤销上次批量</button>
+    <span class="bar-sep"></span>
+    <select id="brating" data-i18n-title="brating_title">
+      <option value="rating:s" data-i18n="rst_s">分级 s（安全）</option>
+      <option value="rating:q" data-i18n="rst_q">分级 q（存疑）</option>
+      <option value="rating:e" data-i18n="rst_e">分级 e（露骨）</option>
+      <option value="" data-i18n="rating_auto">恢复自动</option>
+    </select>
+    <button id="bsetrating" data-i18n="bsetrating">应用分级</button>
+    <span class="k" id="hint"></span>
   </div>
   <div id="tagxpanel" class="panelbox"></div>
   <div class="gallery-head">
@@ -537,8 +584,14 @@ body.light .tile .acts{background:rgba(30,50,90,.025)}
     </div>
     <span class="k" id="tagxhint"></span>
     <span class="grow"></span>
-    <button id="gophoto" data-i18n="gx_gophoto">去相册管理筛选</button>
     <div class="chiprow" id="filterchips"></div>
+    <div class="chiprow" id="txquick">
+      <span class="k" data-i18n="gx_quick">快捷范围</span>
+      <button class="fchip" id="txpending" data-i18n="gx_pending">拉取未打标</button>
+      <button class="fchip" id="txreview" data-i18n="gx_quick_review">只看待定</button>
+      <button class="fchip" id="txreject" data-i18n="gx_quick_reject">只看剔除</button>
+      <span class="k tip" data-i18n="gx_quick_hint">筛选结果可直接打标并导出</span>
+    </div>
     <div class="chiprow" id="tagxbulk" style="display:none">
       <span class="k" data-i18n="gx_bulk">批量标记（当前预览）</span>
       <button class="fchip" id="gxbp" data-i18n="card_pass">通过</button>
@@ -546,7 +599,6 @@ body.light .tile .acts{background:rgba(30,50,90,.025)}
       <button class="fchip" id="gxbx" data-i18n="card_reject">淘汰</button>
       <button class="fchip" id="gxbc" data-i18n="gx_bulk_clear">清除人工标记</button>
       <span class="grow"></span>
-      <button class="fchip none" id="gxclearfilters" data-i18n="gx_clear_filters">清除全部筛选</button>
       <span class="k tip" data-i18n="gx_mark_hint">可在本页直接标记，与相册管理实时同步</span>
     </div>
   </div>
@@ -572,7 +624,7 @@ body.light .tile .acts{background:rgba(30,50,90,.025)}
 <div id="modal"><button id="close" data-i18n="close">关闭 (Esc)</button><div id="mcontent"><div id="mimgbox"><img id="mimg"></div><div id="minfo"><div id="mscroll"></div><div id="mfoot"></div></div></div></div>
 <script>
 window.__INIT_LANG__="%%INIT_LANG%%";
-let rows=[], cols=[], shown=[], modalList=[], modalIdx=-1, undoStack=[], dbSummaryData={}, lastStateBatch='', modalCanMark=false;
+let rows=[], cols=[], shown=[], tagxShown=[], modalList=[], modalIdx=-1, undoStack=[], dbSummaryData={}, lastStateBatch='', modalCanMark=false;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 /* DOM-based image fallback: inline HTML inside an onerror attribute breaks on nested quotes */
@@ -581,7 +633,6 @@ function imgError(el){
   const s=document.createElement('span'); s.className='k'; s.textContent=t('img_missing');
   el.parentNode.appendChild(s);
 }
-function syncTagxQ(){const q=$('q'),tq=$('tagxq');if(q&&tq&&tq.value!==q.value)tq.value=q.value;}
 let LANG=window.__INIT_LANG__||'zh';
 try{const saved=localStorage.getItem('tagger_lang');if(saved==='zh'||saved==='en')LANG=saved;}catch(e){}
 const I18N={
@@ -641,11 +692,14 @@ const I18N={
     gx_in:'入库 / 打标', gx_out:'出库 / 导出', gx_gallery:'照片预览', gx_raw:'待打标 raw', gx_export:'导出范围预览',
     gx_raw_hint:'raw 目录等待打标：{n} 张（最多预览 200 张）', gx_export_hint:'即将导出：{n} 张 · {scope}',
     gx_photo_hint:'当前筛选 {n} 张 · 点图片查看大图与详情', gx_gophoto:'去相册管理筛选',
+    gx_quick:'快捷范围', gx_pending:'拉取未打标', gx_quick_review:'只看待定', gx_quick_reject:'只看剔除',
+    gx_search_ph:'搜索文件名 / 角色 / 标签 / IP / 状态',
+    gx_quick_hint:'筛选结果可直接打标并导出', gx_filter_stat:'符合筛选 {n} / {total} 张',
     gx_empty_raw:'raw 目录暂无待打标图片', gx_empty_export:'当前导出范围没有图片',
-    gx_untagged:'未打标', gx_tip:'两页共用同一份数据；基础筛选在此页，训练/批次筛选在打标导出',
+    gx_untagged:'未打标', gx_tip:'两页筛选相互独立；本页筛选只作用于相册预览',
     gx_filters:'生效筛选', gx_nofilter:'未设置筛选条件（全部记录）',
     gx_bulk:'批量标记（当前预览）', gx_bulk_clear:'清除人工标记', gx_clear_filters:'清除全部筛选',
-    gx_mark_hint:'可在本页直接标记，与相册管理实时同步', gx_filter_hint:'作用于导出范围与预览',
+    gx_mark_hint:'可在本页直接标记，与相册管理实时同步', gx_filter_hint:'本页筛选独立，作用于导出范围与预览',
     gx_raw_modal_tip:'raw 图片尚未入库；点「打标 raw 并载入」后，可在导出范围预览里标记',
     nav_photo:'相册管理', nav_tagx:'打标导出', nav_hist:'历史管理', nav_audit:'审计日志',
     side_title:'导航', side_icons:'切换 详细/仅图标 模式', refresh:'刷新', hist_count:'共 {n} 条',
@@ -738,11 +792,14 @@ const I18N={
     gx_in:'Ingest / Tagging', gx_out:'Output / Export', gx_gallery:'Photo preview', gx_raw:'Raw queue', gx_export:'Export scope',
     gx_raw_hint:'{n} raw images waiting for tagging (preview capped at 200)', gx_export_hint:'Ready to export: {n} · {scope}',
     gx_photo_hint:'{n} in current filter · click a photo for a larger view', gx_gophoto:'Filter in Photo management',
+    gx_quick:'Quick scope', gx_pending:'Pull untagged', gx_quick_review:'Only maybe', gx_quick_reject:'Only rejected',
+    gx_search_ph:'Search file / character / tags / IP / status',
+    gx_quick_hint:'Mark or export the filtered photos right here', gx_filter_stat:'{n} / {total} match the filters',
     gx_empty_raw:'No images waiting in the raw folder', gx_empty_export:'No images in the current export scope',
-    gx_untagged:'Untagged', gx_tip:'Both pages share one dataset; basic filters here, training/batch filters on Tagging & export',
+    gx_untagged:'Untagged', gx_tip:'Filters are independent per page; these only affect the photo gallery',
     gx_filters:'Active filters', gx_nofilter:'No active filters (all records)',
     gx_bulk:'Bulk mark (current preview)', gx_bulk_clear:'Clear manual marks', gx_clear_filters:'Clear all filters',
-    gx_mark_hint:'Mark here directly; changes sync with Photo management', gx_filter_hint:'Applies to export scope and preview',
+    gx_mark_hint:'Mark here directly; changes sync with Photo management', gx_filter_hint:'Independent filters for export scope and preview',
     gx_raw_modal_tip:'Raw images are not in the library yet; run "Tag raw & load" to mark them in Export scope',
     nav_photo:'Photo management', nav_tagx:'Tagging & export', nav_hist:'History', nav_audit:'Audit log',
     side_title:'Navigation', side_icons:'Toggle detail / icon-only mode', refresh:'Refresh', hist_count:'{n} records',
@@ -843,11 +900,20 @@ function parseCSV(text){
   const head=out.shift();
   return {cols:head, rows:out.filter(r=>r.length===head.length).map(r=>Object.fromEntries(head.map((h,i)=>[h,r[i]])))};
 }
-function currentFilters(){
-  return {ast:$('ast').value, hst:$('hst').value, rst:$('rst').value, jst:$('jst').value,
-          aist:$('aist').value, arc:$('arc').value, trd:$('trd').value, ds:$('dssel').value,
+/* Two independent filter states: one for the photo gallery, one for tagging/export. */
+const PHOTO_FILTER_CONTROLS=['q','ast','hst','rst','jst','aist','arc','tcmin','tcmax','dfrom','dto'];
+const TAGX_FILTER_CONTROLS=['txq','txast','txhst','txrst','txjst','txaist','txarc','txtrd','txds','txtcmin','txtcmax','txdfrom','txdto'];
+function photoFilters(){
+  return {q:$('q').value.trim(), ast:$('ast').value, hst:$('hst').value, rst:$('rst').value,
+          jst:$('jst').value, aist:$('aist').value, arc:$('arc').value,
           tcmin:$('tcmin').value, tcmax:$('tcmax').value, dfrom:$('dfrom').value, dto:$('dto').value,
-          q:$('q').value.trim()};
+          trd:'', ds:''};
+}
+function tagxFilters(){
+  return {q:$('txq').value.trim(), ast:$('txast').value, hst:$('txhst').value, rst:$('txrst').value,
+          jst:$('txjst').value, aist:$('txaist').value, arc:$('txarc').value,
+          trd:$('txtrd').value, ds:$('txds').value,
+          tcmin:$('txtcmin').value, tcmax:$('txtcmax').value, dfrom:$('txdfrom').value, dto:$('txdto').value};
 }
 function sortRows(){
   rows.sort((a,b)=>{
@@ -890,8 +956,9 @@ async function loadServer(name){
   if(!r.ok){alert(t('csv_read_fail'));return;}
   await importCSVToDB(name, await r.text());
 }
-function filtered(){
-  const f=currentFilters(), q=f.q.toLowerCase();
+function filtered(){return filterRows(photoFilters());}
+function filterRows(f){
+  const q=(f.q||'').toLowerCase();
   return rows.filter(r=>{
     if(f.ast && (r.status||'')!==f.ast) return false;
     if(f.hst==='__none' ? !!r.human_status : (f.hst && r.human_status!==f.hst)) return false;
@@ -910,7 +977,7 @@ function filtered(){
     if(f.trd==='untrained' && +r.trained) return false;
     if(f.ds && (r.dataset||'own')!==f.ds) return false;
     if(q){
-      const hay=(r.file+' '+r.top_character+' '+r.general_tags+' '+r.copyright_tags+' '+r.reasons+' '+r.human_note+' '+(r.status||'')+' '+(r.human_status||'')+' '+(r.rating||'')+' '+(r.archive_group||'')).toLowerCase();
+      const hay=(r.file+' '+r.top_character+' '+r.general_tags+' '+r.copyright_tags+' '+r.reasons+' '+r.human_note+' '+(r.status||'')+' '+(r.human_status||'')+' '+(r.rating||'')+' '+(r.archive_group||'')+' '+(r.dataset||'')).toLowerCase();
       if(!hay.includes(q)) return false;
     }
     return true;
@@ -918,8 +985,9 @@ function filtered(){
 }
 function statusOf(r){return r.human_status || r.status || '';}
 function render(){
-  syncTagxQ();
-  shown=filtered();
+  shown=filterRows(photoFilters());
+  tagxShown=filterRows(tagxFilters());
+  $('txstat').textContent=t('gx_filter_stat',{n:tagxShown.length,total:rows.length});
   renderGalleryHead();
   if(curView==='tagx'&&tagxSrc==='export')renderTagxGrid();
   const a={ok:0,review:0,reject:0}, h={ok:0,review:0,reject:0,none:0}, j={}, ai={};
@@ -932,7 +1000,7 @@ function render(){
     const ac=aiInfo(r).sig; ai[ac]=(ai[ac]||0)+1;
   });
   $('stat').innerHTML=t('stat',{total:rows.length,aok:a.ok,arev:a.review,arej:a.reject,hok:h.ok,hrev:h.review,hrej:h.reject,hnone:h.none,jok:j.ok||0,jwarn:j.warn||0,jbad:j.bad||0,hr:rows.filter(r=>r.human_rating).length,aih:ai.high_ai||0,ail:ai.likely_ai||0,aia:ai.ai_assisted||0,shown:shown.length});
-  $('fcount').textContent=shown.length;
+  $('fcount').textContent=tagxShown.length;
   const g=$('grid');
   if(!shown.length){g.innerHTML='<div class="empty">'+esc(t('empty_filter'))+'</div>';return;}
   g.innerHTML=shown.map((r,i)=>{
@@ -977,18 +1045,20 @@ async function applyState(ids,fields,hint){
   }catch(e){alert(String(e));}
 }
 function batchMark(val){
-  if(!shown.length)return;
-  if(!confirm(t('bulk_confirm',{n:shown.length,val:t(HUMAN_KEY[val]||val)})))return;
-  applyState(shown.map(r=>r.id),{human_status:val},t('hint_batch',{val:t(HUMAN_KEY[val]||val),n:shown.length}));
+  const ids=tagxList().map(r=>r.id);
+  if(!ids.length)return;
+  if(!confirm(t('bulk_confirm',{n:ids.length,val:t(HUMAN_KEY[val]||val)})))return;
+  applyState(ids,{human_status:val},t('hint_batch',{val:t(HUMAN_KEY[val]||val),n:ids.length}));
 }
 function batchRating(val){
-  if(!shown.length)return;
+  const ids=tagxList().map(r=>r.id);
+  if(!ids.length)return;
   const label=val?t(RATING_KEY[val]||val):t('rating_auto');
-  if(!confirm(t('bulk_confirm_rating',{n:shown.length,val:label})))return;
-  applyState(shown.map(r=>r.id),{human_rating:val},val?t('hint_batch_rating',{val:label,n:shown.length}):t('hint_batch_rating_reset',{n:shown.length}));
+  if(!confirm(t('bulk_confirm_rating',{n:ids.length,val:label})))return;
+  applyState(ids,{human_rating:val},val?t('hint_batch_rating',{val:label,n:ids.length}):t('hint_batch_rating_reset',{n:ids.length}));
 }
 function batchClear(){
-  const hit=shown.filter(r=>r.human_status);
+  const hit=tagxList().filter(r=>r.human_status);
   if(!hit.length)return;
   if(!confirm(t('bulk_confirm_clear',{n:hit.length})))return;
   applyState(hit.map(r=>r.id),{human_status:''},t('hint_cleared',{n:hit.length}));
@@ -1071,10 +1141,10 @@ function modalStep(d){
 }
 function exportCSV(){
   const scope=$('expscope').value, name='reviewed_'+timePart()+'.csv';
-  const n=scope==='all'?rows.length:shown.length;
+  const n=scope==='all'?rows.length:tagxShown.length;
   if(!confirm(t('exp_confirm',{n,scope:scope==='all'?t('exp_all'):t('exp_filtered')})))return;
   fetch('/api/export_csv',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({name,scope,ids:scope==='all'?[]:tagxList().map(r=>r.id),filters:currentFilters()})}).then(r=>r.json())
+    body:JSON.stringify({name,scope,ids:scope==='all'?[]:tagxList().map(r=>r.id),filters:tagxFilters()})}).then(r=>r.json())
     .then(d=>{if(d.error)throw new Error(d.error);alert(t('export_ok',{n:d.count,path:d.path}));refreshCSVList();})
     .catch(e=>alert(t('export_fail',{err:e})));
 }
@@ -1208,7 +1278,7 @@ drop.addEventListener('click',()=>$('file').click());
 document.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
 document.addEventListener('dragleave',()=>drop.classList.remove('over'));
 document.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&f.name.toLowerCase().endsWith('.csv')){f.text().then(txt=>importCSVToDB(f.name,txt));}});
-['q','ast','hst','rst','jst','aist','arc','trd','dssel','tcmin','tcmax','dfrom','dto'].forEach(id=>$(id).addEventListener('input',render));
+PHOTO_FILTER_CONTROLS.forEach(id=>$(id).addEventListener('input',render));
 $('ba').onclick=()=>batchMark('pass');
 $('br').onclick=()=>batchMark('reject');
 $('bclear').onclick=batchClear;
@@ -1274,7 +1344,7 @@ async function loadDatasets(){
     const d=await fetch('/api/datasets').then(r=>r.json());
     datasets=d.datasets||[];
   }catch(e){datasets=[];}
-  const sel=$('dssel'), cur=sel.value;
+  const sel=$('txds'), cur=sel.value;
   sel.innerHTML=`<option value="" data-i18n="ds_all">${esc(t('ds_all'))}</option>`+
     datasets.map(x=>`<option value="${esc(x.name)}">${esc(x.name)} (${x.images})</option>`).join('');
   sel.value=cur;
@@ -1490,8 +1560,8 @@ fetch('/api/history').then(r=>r.json()).then(d=>{
 /* ---- page split: Photo management = in-library review, Tagging & export = ingest/output ---- */
 let rawFiles=[], tagxSrc='export';
 try{const s=localStorage.getItem('tagx_src');if(s==='raw'||s==='export')tagxSrc=s;}catch(e){}
-function exportScopeRows(){return $('expscope')&&$('expscope').value==='all'?rows:shown;}
-function exportScopeKey(){return $('expscope')&&$('expscope').value==='all'?'rows':'shown';}
+function exportScopeRows(){return $('expscope')&&$('expscope').value==='all'?rows:tagxShown;}
+function exportScopeKey(){return $('expscope')&&$('expscope').value==='all'?'rows':'tagx';}
 /* keep the export preview order stable while marking (rows get re-sorted on every state change) */
 let tagxOrderKey='', tagxOrder=[];
 function tagxList(){
@@ -1518,16 +1588,8 @@ async function loadRawFiles(){
   renderGalleryHead();
   return d;
 }
-const FILTER_CONTROLS=['ast','hst','rst','jst','aist','arc','trd','dssel','q','tcmin','tcmax','dfrom','dto'];
 function gotoFilter(id){
-  if(id==='q'&&curView==='tagx'){
-    const tq=$('tagxq'); if(tq){try{tq.focus();tq.scrollIntoView({block:'center'});}catch(e){}}
-    return;
-  }
   const el=$(id);
-  const inTagx=!!(el&&el.closest('#view-tagx'));
-  if(!inTagx&&curView!=='photo')showView('photo');
-  if(curView==='photo'&&document.body.classList.contains('tidy'))$('tidy').click();
   if(el){try{el.focus();el.scrollIntoView({block:'center'});}catch(e){}}
 }
 function renderFilterChips(){
@@ -1535,13 +1597,13 @@ function renderFilterChips(){
   if(tagxSrc!=='export'||$('expscope').value==='all'){box.innerHTML='';box.style.display='none';return;}
   box.style.display='flex';
   const chips=[];
-  FILTER_CONTROLS.forEach(id=>{
+  TAGX_FILTER_CONTROLS.forEach(id=>{
     const el=$(id); if(!el)return;
     const v=String(el.value||'').trim(); if(!v)return;
     const label=el.tagName==='SELECT'&&el.selectedOptions[0]?el.selectedOptions[0].textContent:v;
     chips.push('<button class="fchip" onclick="gotoFilter(\''+id+'\')" title="'+esc(t('gx_filters'))+'">'+esc(label)+'</button>');
   });
-  if(!chips.length)chips.push('<button class="fchip none" onclick="gotoFilter(\'q\')">'+esc(t('gx_nofilter'))+'</button>');
+  if(!chips.length)chips.push('<button class="fchip none" onclick="gotoFilter(\'txq\')">'+esc(t('gx_nofilter'))+'</button>');
   box.innerHTML='<span class="k">'+esc(t('gx_filters'))+(LANG==='zh'?'：':': ')+'</span>'+chips.join('');
 }
 function renderGalleryHead(){
@@ -1553,9 +1615,11 @@ function renderGalleryHead(){
   hint.textContent=tagxSrc==='raw'
     ?t('gx_raw_hint',{n:rawFiles.length})
     :t('gx_export_hint',{n:exportScopeRows().length,scope:$('expscope').value==='all'?t('exp_all'):t('exp_filtered')});
-  $('gophoto').style.display=tagxSrc==='export'?'':'none';
   if($('tagxbulk'))$('tagxbulk').style.display=tagxSrc==='export'?'flex':'none';
-  if($('gxclearfilters'))$('gxclearfilters').style.display=(tagxSrc==='export'&&$('expscope').value!=='all')?'':'none';
+  if($('txquick'))$('txquick').style.display=tagxSrc==='export'?'flex':'none';
+  $('txpending').classList.toggle('on',$('txhst').value==='__none');
+  $('txreview').classList.toggle('on',$('txhst').value==='review');
+  $('txreject').classList.toggle('on',$('txhst').value==='reject');
   renderFilterChips();
 }
 function tileImg(p){return '/img?path='+encodeURIComponent(p)+'&thumb=1';}
@@ -1581,7 +1645,7 @@ function gxBulkClear(){
   applyState(ids,{human_status:''},t('hint_cleared',{n:ids.length}));
 }
 function clearTagxFilters(){
-  FILTER_CONTROLS.forEach(id=>{
+  TAGX_FILTER_CONTROLS.forEach(id=>{
     const el=$(id); if(!el)return;
     el.value='';
     if(el.tagName==='SELECT'&&el.value)el.selectedIndex=0;
@@ -1635,13 +1699,17 @@ function renderModalRaw(){
 }
 $('gxraw').onclick=()=>setTagxSrc('raw');
 $('gxexport').onclick=()=>setTagxSrc('export');
-$('gophoto').onclick=()=>{showView('photo');if(document.body.classList.contains('tidy'))$('tidy').click();$('q').focus();};
+TAGX_FILTER_CONTROLS.forEach(id=>$(id).addEventListener('input',render));
+function txQuickScope(val){$('txhst').value=val;render();if(tagxSrc==='export')renderTagxGrid();}
+$('txpending').onclick=()=>txQuickScope('__none');
+$('txreview').onclick=()=>txQuickScope('review');
+$('txreject').onclick=()=>txQuickScope('reject');
+$('txclear').onclick=()=>clearTagxFilters();
 $('gxbp').onclick=()=>gxBulkMark('pass');
 $('gxbr').onclick=()=>gxBulkMark('review');
 $('gxbx').onclick=()=>gxBulkMark('reject');
 $('gxbc').onclick=()=>gxBulkClear();
-$('gxclearfilters').onclick=()=>clearTagxFilters();
-$('tagxq').addEventListener('input',e=>{$('q').value=e.target.value;render();});
+
 $('expscope').addEventListener('change',()=>{renderGalleryHead();if(tagxSrc==='export')renderTagxGrid();});
 loadRawFiles().catch(()=>{});
 
