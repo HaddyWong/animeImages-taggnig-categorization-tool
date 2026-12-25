@@ -361,6 +361,8 @@ SAFE_NAME_RE = re.compile(r"^[\w\-. ()\[\]{}]{1,80}$")
 
 def safe_dataset_name(name):
     name = str(name or "").strip()
+    if name.lower() == OWN_DATASET:
+        raise ValueError('dataset name "own" is reserved')
     if not SAFE_NAME_RE.match(name):
         raise ValueError("bad dataset name: %r" % name)
     return name
@@ -382,9 +384,7 @@ def list_datasets(conn):
 
 
 def mark_trained(conn, name, trained=1, note=""):
-    """Mark a whole dataset as trained / untrained, with undoable history."""
-    if name == OWN_DATASET:
-        raise ValueError("refusing to batch-mark the own dataset; select images instead")
+    """Mark a whole dataset (incl. own) as trained / untrained, with undoable history."""
     ts = now()
     batch = "T" + str(int(time.time() * 1000))
     cur = conn.execute("SELECT train_status FROM datasets WHERE name=?", (name,)).fetchone()

@@ -249,14 +249,44 @@ input[type=text]{min-width:170px;cursor:text}
       <option value="date" data-i18n="ttime_date">时间=日期</option>
       <option value="batch" data-i18n="ttime_batch">时间=批次</option>
     </select>
-    <span class="k" data-i18n="char_sep">/ 角色 /</span>
-    <select id="ggroup" data-i18n-title="ggroup_title">
-      <option value="human" data-i18n="ggroup_human">分组=人工判定</option>
-      <option value="rating" data-i18n="ggroup_rating">分组=分级 s/q/e</option>
-      <option value="auto" data-i18n="ggroup_auto">分组=自动判定</option>
+    <span class="k" data-i18n="seg_label">归档层级：</span>
+    <select id="seg1" data-i18n-title="seg_title">
+      <option value="time" data-i18n="seg_time">时间</option>
+      <option value="character" data-i18n="seg_character">角色</option>
+      <option value="grade" data-i18n="seg_grade">人工判定</option>
+      <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
+      <option value="auto" data-i18n="seg_auto">自动判定</option>
+      <option value="ai" data-i18n="seg_ai">AI 生成</option>
+      <option value="" data-i18n="seg_none">无</option>
+    </select>
+    <select id="seg2" data-i18n-title="seg_title">
+      <option value="time" data-i18n="seg_time">时间</option>
+      <option value="character" selected data-i18n="seg_character">角色</option>
+      <option value="grade" data-i18n="seg_grade">人工判定</option>
+      <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
+      <option value="auto" data-i18n="seg_auto">自动判定</option>
+      <option value="ai" data-i18n="seg_ai">AI 生成</option>
+      <option value="" data-i18n="seg_none">无</option>
+    </select>
+    <select id="seg3" data-i18n-title="seg_title">
+      <option value="time" data-i18n="seg_time">时间</option>
+      <option value="character" data-i18n="seg_character">角色</option>
+      <option value="grade" selected data-i18n="seg_grade">人工判定</option>
+      <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
+      <option value="auto" data-i18n="seg_auto">自动判定</option>
+      <option value="ai" data-i18n="seg_ai">AI 生成</option>
+      <option value="" data-i18n="seg_none">无</option>
+    </select>
+    <select id="seg4" data-i18n-title="seg_title">
+      <option value="time" data-i18n="seg_time">时间</option>
+      <option value="character" data-i18n="seg_character">角色</option>
+      <option value="grade" data-i18n="seg_grade">人工判定</option>
+      <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
+      <option value="auto" data-i18n="seg_auto">自动判定</option>
+      <option value="ai" data-i18n="seg_ai">AI 生成</option>
+      <option value="" selected data-i18n="seg_none">无</option>
     </select>
     <label class="k"><input type="checkbox" id="incun"> <span data-i18n="incun">含未复核</span></label>
-    <label class="k" data-i18n-title="splitai_title"><input type="checkbox" id="splitai"> <span data-i18n="splitai">区分 AI 生成</span></label>
     <button id="prevarch" data-i18n="prevarch">预览归档</button>
     <button id="doarch" class="primary" data-i18n="doarch">执行归档</button>
     <button id="undarch" disabled data-i18n="undarch">撤销上次归档</button>
@@ -299,7 +329,7 @@ const I18N={
     ds_mark_done:'已把批次「{name}」标记为已训练（{n} 条）', ds_unmark_done:'已撤销批次「{name}」的训练标记（{n} 条）',
     ds_del_done:'已删除批次「{name}」的 {n} 条记录（图片保留）',
     ds_export_done:'合并导出完成（{n} 条）：{path}',
-    ds_own_protect:'own 批次是本地原始数据，不能删除；训练标记请用筛选后的一键操作',
+    ds_own_protect:'own 批次是本地原始数据：可标记已训练/撤销，但不能删除',
     export_index:'导出三库索引', index_exported:'三库索引已导出：角色 {c} / 风格 {s} / 姿势 {p}',
     hint_db_loaded:'已从数据库载入 {n} 条（未人工复核优先）', hint_csv_imported:'已导入 CSV 到数据库：{name}，共 {n} 条',
     drop:'或拖拽 CSV 到此处', load_csv:'导入服务器 CSV…', search:'搜索文件名 / 角色 / 标签',
@@ -313,9 +343,11 @@ const I18N={
     export:'导出复核 CSV', exp_scope_title:'选择导出范围', exp_filtered:'导出当前筛选', exp_all:'导出全部记录', openfolder:'打开导出目录', bulk_before:'一键操作（仅作用于当前筛选', bulk_after:'条）：',
     ba:'全部通过 (A)', br:'全部剔除 (D)', bclear:'清除人工标记', bundo:'撤销上次批量',
     raw_before:'raw 待处理', raw_after:'张', tagraw:'打标 raw 并载入', gpu_accel:'GPU 加速', redetect_title:'重新检测 AMD ROCm / NVIDIA CUDA；也可在 gpu_python.txt 指定 Python 路径', redetect:'重检测 GPU',
-    archive_label:'归档：', arch_scope_title:'归档范围', arch_all:'全部记录', arch_filtered:'当前筛选', ttime_title:'第一层目录', ttime_date:'时间=日期', ttime_batch:'时间=批次', char_sep:'/ 角色 /',
+    archive_label:'归档：', arch_scope_title:'归档范围', arch_all:'全部记录', arch_filtered:'当前筛选', ttime_title:'时间目录格式', ttime_date:'时间=日期', ttime_batch:'时间=批次', char_sep:'/ 角色 /',
     ggroup_title:'第三层目录（分组）', ggroup_human:'分组=人工判定', ggroup_rating:'分组=分级 s/q/e', ggroup_auto:'分组=自动判定',
-    incun:'含未复核', splitai_title:'勾选后增加第四层目录：AI生成_高置信 / AI生成_疑似 / AI辅助 / 非AI_无信号', splitai:'区分 AI 生成',
+    incun:'含未复核', splitai_title:'归档层级顺序（旧版固定为 时间→角色→分组[→AI]）', splitai:'区分 AI 生成',
+    seg_label:'归档层级：', seg_title:'归档目录层级，可自选顺序与组合', seg_none:'无', seg_time:'时间', seg_character:'角色', seg_grade:'人工判定', seg_rating:'分级 s/q/e', seg_auto:'自动判定', seg_ai:'AI 生成',
+    seg_dup:'层级选项重复，已自动忽略',
     prevarch:'预览归档', doarch:'执行归档', undarch:'撤销上次归档', openarch:'打开归档目录', close:'关闭 (Esc)',
     auto_badge_title:'自动打标判定', human_badge_title:'人工复核判定', ai_meta_title:'Danbooru meta 头弱信号：ai-generated / ai-assisted / photo_(medium)',
     shortcut_a:'快捷键 A', shortcut_s:'快捷键 S', shortcut_d:'快捷键 D',
@@ -366,7 +398,7 @@ const I18N={
     ds_mark_done:'Batch "{name}" marked as trained ({n} rows)', ds_unmark_done:'Training mark removed from "{name}" ({n} rows)',
     ds_del_done:'Deleted {n} records of batch "{name}" (image files kept)',
     ds_export_done:'Merged export finished ({n} rows): {path}',
-    ds_own_protect:'The own batch is original local data and cannot be deleted; use filters + bulk actions to mark training',
+    ds_own_protect:'The own batch is original local data: it can be marked trained/untrained, but never deleted',
     export_index:'Export 3-library index', index_exported:'3-library index exported: character {c} / style {s} / pose {p}',
     hint_db_loaded:'Loaded {n} rows from database (unreviewed first)', hint_csv_imported:'Imported CSV into database: {name}, {n} rows',
     drop:'or drag a CSV here', load_csv:'Import server CSV…', search:'Search file / character / tags',
@@ -380,9 +412,11 @@ const I18N={
     export:'Export reviewed CSV', exp_scope_title:'Export scope', exp_filtered:'Current filter only', exp_all:'All rows', openfolder:'Open export folder', bulk_before:'Bulk actions (current filter only:', bulk_after:'items):',
     ba:'Pass all (A)', br:'Reject all (D)', bclear:'Clear human marks', bundo:'Undo last bulk',
     raw_before:'raw pending', raw_after:'images', tagraw:'Tag raw & load', gpu_accel:'GPU acceleration', redetect_title:'Redetect AMD ROCm / NVIDIA CUDA; you can also set Python path in gpu_python.txt', redetect:'Redetect GPU',
-    archive_label:'Archive:', arch_scope_title:'Archive scope', arch_all:'All rows', arch_filtered:'Current filter only', ttime_title:'First-level directory', ttime_date:'Time=date', ttime_batch:'Time=batch', char_sep:'/ Character /',
+    archive_label:'Archive:', arch_scope_title:'Archive scope', arch_all:'All rows', arch_filtered:'Current filter only', ttime_title:'Time directory format', ttime_date:'Time=date', ttime_batch:'Time=batch', char_sep:'/ Character /',
     ggroup_title:'Third-level directory (group)', ggroup_human:'Group=human decision', ggroup_rating:'Group=rating s/q/e', ggroup_auto:'Group=auto decision',
-    incun:'Include unreviewed', splitai_title:'Adds a 4th directory level: AI_high / AI_likely / AI_assisted / Non_AI', splitai:'Split by AI generation',
+    incun:'Include unreviewed', splitai_title:'Archive level order (legacy fixed layout: time→character→group[→AI])', splitai:'Split by AI generation',
+    seg_label:'Archive levels:', seg_title:'Archive directory levels, order and mix freely', seg_none:'None', seg_time:'Time', seg_character:'Character', seg_grade:'Human decision', seg_rating:'Rating s/q/e', seg_auto:'Auto decision', seg_ai:'AI generation',
+    seg_dup:'Duplicate level options are ignored',
     prevarch:'Preview archive', doarch:'Run archive', undarch:'Undo last archive', openarch:'Open archive folder', close:'Close (Esc)',
     auto_badge_title:'Auto tagging decision', human_badge_title:'Human review decision', ai_meta_title:'Weak Danbooru meta signal: ai-generated / ai-assisted / photo_(medium)',
     shortcut_a:'Shortcut A', shortcut_s:'Shortcut S', shortcut_d:'Shortcut D',
@@ -722,32 +756,45 @@ function timePart(){
     : `${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}`;
 }
 function groupPart(r){
-  const g=$('ggroup').value;
-  if(g==='rating') return ({'rating:s':'s_safe','rating:q':'q_questionable','rating:e':'e_explicit'}[r.rating]||'无分级');
-  if(g==='auto') return ({auto_accept:'自动通过',review:'自动待复核',reject:'自动剔除',pass:'通过'}[r.status]||'未知');
   return ({pass:'通过',review:'待定',reject:'剔除'}[r.human_status]||'未复核');
 }
 function aiPart(r){
   const sig=aiInfo(r).sig;
   return ({high_ai:'AI生成_高置信',likely_ai:'AI生成_疑似',ai_assisted:'AI辅助',none:'非AI_无信号'}[sig]||'非AI_无信号');
 }
+function archiveSegs(){
+  const seen=new Set(), segs=[];
+  ['seg1','seg2','seg3','seg4'].forEach(id=>{
+    const v=$(id).value;
+    if(v && !seen.has(v)){seen.add(v);segs.push(v);}
+  });
+  return segs;
+}
+function segPart(r,s){
+  if(s==='time') return timePart();
+  if(s==='character') return sanitizePart(r.top_character||'unknown');
+  if(s==='grade') return sanitizePart(groupPart(r));
+  if(s==='rating') return sanitizePart(({'rating:s':'s_safe','rating:q':'q_questionable','rating:e':'e_explicit'}[r.rating]||'无分级'));
+  if(s==='auto') return sanitizePart(({auto_accept:'自动通过',review:'自动待复核',reject:'自动剔除',pass:'通过'}[r.status]||'未知'));
+  if(s==='ai') return sanitizePart(aiPart(r));
+  return 'unknown';
+}
 function archivePlan(){
-  const inc=$('incun').checked, split=$('splitai').checked, tp=timePart(), plan=[], skip=[];
+  const inc=$('incun').checked, segs=archiveSegs(), plan=[], skip=[];
   const scopeRows=$('archscope').value==='filtered'?shown:rows;
   scopeRows.forEach(r=>{
     if(!inc && !r.human_status){skip.push(r);return;}
     const old=r.file;
-    const parts=[tp, sanitizePart(r.top_character||'unknown'), sanitizePart(groupPart(r))];
-    if(split) parts.push(aiPart(r));
+    const parts=segs.map(s=>segPart(r,s));
     parts.push(old.split(/[\\/]/).pop());
     plan.push({r, file:old, dest:parts.join('/')});
   });
-  return {plan, skip, tp};
+  return {plan, skip, segs};
 }
 function showArchivePreview(){
-  const {plan,skip}=archivePlan(), byDir={}, depth=$('splitai').checked?4:3;
+  const {plan,skip,segs}=archivePlan(), byDir={}, depth=Math.max(segs.length,1);
   plan.forEach(x=>{const d=x.dest.split('/').slice(0,depth).join(' / '); byDir[d]=(byDir[d]||0)+1;});
-  const title=t('arch_preview_path')+($('splitai').checked?t('arch_preview_ai'):'');
+  const title=segs.map(s=>t('seg_'+s)).join(' / ')||t('seg_none');
   const skipMsg=$('incun').checked?'':t('arch_preview_skip',{n:skip.length});
   let html=`<h3>${t('arch_preview_h3',{path:title,n:plan.length,skip:skipMsg})}</h3><table>`;
   Object.entries(byDir).sort().forEach(([k,v])=>{html+=`<tr><td>${esc(k)}</td><td><b>${v}</b>${esc(t('arch_preview_noun'))}</td></tr>`;});
@@ -896,11 +943,9 @@ async function doImport(){
 }
 function showDatasets(){
   let rows=datasets.map(x=>{
-    const acts=x.name==='own'
-      ? `<span class="k">${esc(t('ds_own_protect'))}</span>`
-      : `<button onclick="markTrained('${esc(x.name)}',1)">${esc(t('ds_mark'))}</button>
-         <button onclick="markTrained('${esc(x.name)}',0)">${esc(t('ds_unmark'))}</button>
-         <button onclick="delDataset('${esc(x.name)}')">${esc(t('ds_delete'))}</button>`;
+    const acts=`<button onclick="markTrained('${esc(x.name)}',1)">${esc(t('ds_mark'))}</button>
+       <button onclick="markTrained('${esc(x.name)}',0)">${esc(t('ds_unmark'))}</button>`+
+      (x.name==='own'?'':`<button onclick="delDataset('${esc(x.name)}')">${esc(t('ds_delete'))}</button>`);
     return `<tr><td><input type="checkbox" class="dschk" value="${esc(x.name)}" ${x.name==='own'?'checked':''}> ${esc(x.name)}</td>
       <td>${esc(x.source)}</td><td><b>${x.images}</b></td><td>${x.trained_count}</td>
       <td>${esc(x.train_status)}${x.trained_at?'<br><span class="k">'+esc(x.trained_at)+'</span>':''}</td>
