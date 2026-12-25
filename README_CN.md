@@ -305,7 +305,7 @@ data\archived\<时间>\<角色>\<分组>[\<AI 归属>]\<文件名>
 
 1. 便携包根目录 `gpu_python.txt`（手填 Python 完整路径，最高优先级）
 2. 环境变量 `TAGGER_GPU_PYTHON`
-3. 扫描各盘符常见路径：`StabilityMatrix\Data\Packages\ComfyUI\venv\Scripts\python.exe`、`ComfyUI\venv\Scripts\python.exe`、`ComfyUI_windows_portable\python_embeded\python.exe`
+3. 扫描各盘符根目录及常见一级目录（如 `ai`、`Apps`、`Software`、`Tools`）下的常见路径：`StabilityMatrix\Data\Packages\ComfyUI\venv\Scripts\python.exe`、`ComfyUI\venv\Scripts\python.exe`、`ComfyUI_windows_portable\python_embeded\python.exe`
 4. 便携 Python 自身
 
 对每个候选实测 `torch.cuda.is_available()`，再以 `torch.version.hip` 区分后端：有 HIP → AMD ROCm，无 HIP → NVIDIA CUDA。两者统一走 `--device cuda`。加速幅度取决于显卡型号与驱动，首次运行可能有一次性的驱动/内核初始化开销。

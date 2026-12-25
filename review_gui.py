@@ -713,14 +713,18 @@ def candidate_pythons():
         "ComfyUI_windows_portable/python_embeded/python.exe",
         "ComfyUI_windows_portable/venv/Scripts/python.exe",
     ]
+    # Common first-level container folders across Windows drives (generic, not machine-specific)
+    prefixes = ("", "ai", "Apps", "Software", "Tools", "Dev", "Programs", "Games")
     for letter in "CDEFGHIJKLMNOPQRSTUVWXYZ":
         root = Path(letter + ":/")
         if not root.exists():
             continue
-        for rel in rels:
-            add(root / rel)
+        for prefix in prefixes:
+            base = root / prefix if prefix else root
+            for rel in rels:
+                add(base / rel)
     add(sys.executable)
-    return out[:12]
+    return out[:24]
 
 
 def probe_python(py: Path):

@@ -299,7 +299,7 @@ The portable Python ships with CPU-only torch (universal, ~10 s/image). If the t
 
 1. `gpu_python.txt` in the package root (manual Python path(s), highest priority)
 2. Environment variable `TAGGER_GPU_PYTHON`
-3. Auto-scan common paths on all drives: `StabilityMatrix\Data\Packages\ComfyUI\venv\Scripts\python.exe`, `ComfyUI\venv\Scripts\python.exe`, `ComfyUI_windows_portable\python_embeded\python.exe`
+3. Auto-scan common paths on all drives (at drive root and under common first-level folders such as `ai`, `Apps`, `Software`, `Tools`): `StabilityMatrix\Data\Packages\ComfyUI\venv\Scripts\python.exe`, `ComfyUI\venv\Scripts\python.exe`, `ComfyUI_windows_portable\python_embeded\python.exe`
 4. Portable Python itself
 
 Each candidate is probed with `torch.cuda.is_available()`; `torch.version.hip` distinguishes AMD ROCm from NVIDIA CUDA. Both use `--device cuda`. Speedup over CPU depends on the GPU model and driver; the first call may include one-time driver/kernel initialization.
