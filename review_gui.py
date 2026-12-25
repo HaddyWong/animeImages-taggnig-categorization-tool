@@ -84,7 +84,7 @@ input[type=text]{min-width:170px;cursor:text}
 #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(244px,1fr));gap:14px;padding:16px 18px 44px;align-items:start}
 .card{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
 .card.s-ok{border-color:#2e6b4f}.card.s-reject{border-color:#7a3838}.card.s-review{border-color:#7d6028}
-.thumb{position:relative;height:230px;background:#0d0f12;display:flex;align-items:center;justify-content:center;cursor:zoom-in;overflow:hidden}
+.thumb{position:relative;height:230px;flex:none;min-height:230px;background:#0d0f12;display:flex;align-items:center;justify-content:center;cursor:zoom-in;overflow:hidden}
 .thumb img{max-width:100%;max-height:100%;object-fit:contain}
 .badge{position:absolute;top:6px;left:6px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;background:#2c3038;color:var(--fg)}
 .badge.ok{background:#1e5c40;color:#bdf0d6}.badge.review{background:#5c471e;color:#f6dfae}.badge.reject{background:#632828;color:#f4c2c2}
@@ -114,7 +114,8 @@ input[type=text]{min-width:170px;cursor:text}
 .racts button.sel.q{background:var(--warn);border-color:var(--warn);color:#fff}
 .racts button.sel.e{background:var(--bad);border-color:var(--bad);color:#fff}
 #modal{position:fixed;inset:0;background:#000c;display:none;z-index:30;align-items:center;justify-content:center;padding:20px}
-#modal.show{display:flex}
+#modal.show{display:flex;animation:fadeIn .18s ease}
+@keyframes fadeIn{from{opacity:0}to{opacity:1}}
 #mcontent{background:var(--panel);border:1px solid var(--border);border-radius:12px;width:min(88vw,1600px);height:88vh;display:flex;overflow:hidden}
 #mimgbox{flex:1;min-width:0;display:flex;align-items:center;justify-content:center;background:#0b0c0f;overflow:hidden}
 #mimg{max-width:100%;max-height:100%;object-fit:contain}
@@ -138,53 +139,72 @@ input[type=text]{min-width:170px;cursor:text}
 #mnav{display:flex;gap:6px;margin-top:8px}
 #mnav button{flex:1;height:26px;font-size:11px;padding:3px}
 #close{position:absolute;top:12px;right:12px;z-index:1}
-#archpanel{background:var(--card);border-bottom:1px solid var(--border);padding:8px 16px;display:none;max-height:240px;overflow:auto;font-size:12px}
-#archpanel.show{display:block}
-#archpanel h3{font-size:12px;margin:0 0 6px;color:var(--fg)}
-#archpanel td{padding:2px 12px 2px 0;color:var(--muted)}
-#archpanel td b{color:var(--fg)}
+.panelbox{background:var(--card);border-bottom:1px solid var(--border);padding:8px 16px;display:none;max-height:260px;overflow:auto;font-size:12px}
+.panelbox.show{display:block;animation:panelIn .22s ease}
+@keyframes panelIn{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:none}}
+.panelbox h3{font-size:12px;margin:0 0 6px;color:var(--fg)}
+.panelbox td{padding:2px 12px 2px 0;color:var(--muted)}
+.panelbox td b{color:var(--fg)}
 #tagstatus{font-size:11px;color:var(--accent);max-width:360px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .empty{color:var(--muted);text-align:center;padding:60px 20px}
 body.tidy .collapsible{display:none!important}
+button,select,input,.navitem,.card{transition:background-color .16s ease,border-color .16s ease,color .16s ease,transform .1s ease,box-shadow .16s ease}
+button:active{transform:scale(.96)}
+.card:hover{transform:translateY(-2px);box-shadow:0 6px 16px #0007}
 #layout{display:flex;height:100vh}
-#maincol{flex:1;min-width:0;display:flex;flex-direction:column;overflow:hidden}
-#maincol #grid{flex:1;overflow:auto;align-content:start}
-#sidewrap{flex:none;width:300px;min-width:230px;max-width:560px;display:flex;background:var(--panel);border-left:1px solid var(--border)}
-#sidewrap.hide{display:none}
+#maincol{flex:1;min-width:0;overflow-y:auto}
+.view{display:none}
+.view.active{display:block;animation:viewIn .28s cubic-bezier(.2,.7,.3,1)}
+@keyframes viewIn{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+#view-hist.active,#view-audit.active{display:block;overflow:visible}
+.pagebody{padding:12px 16px 30px}
+.pagetable{width:100%;border-collapse:collapse}
+.pagetable th,.pagetable td{padding:5px 8px;border-bottom:1px solid var(--border);text-align:left;font-size:12px;word-break:break-all}
+.pagetable th{color:var(--muted);position:sticky;top:0;background:var(--panel)}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(244px,1fr));gap:14px;padding:16px 18px 44px;align-items:start}
+#sidewrap{flex:none;width:212px;min-width:150px;max-width:380px;display:flex;background:var(--panel);border-right:1px solid var(--border);transition:width .22s cubic-bezier(.2,.7,.3,1)}
+#sidewrap.icons{width:58px!important;min-width:58px!important;max-width:58px!important}
 #sidedrag{width:6px;flex:none;cursor:col-resize;background:transparent}
 #sidedrag:hover{background:var(--accent)}
-#sidebar{flex:1;min-width:0;overflow:auto;padding:8px 10px 16px}
-.sidehead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
-.sidehead button{padding:2px 10px}
-details.side{border-bottom:1px solid var(--border);padding:6px 2px}
-details.side summary{cursor:pointer;font-weight:600;padding:5px 2px;list-style:none;user-select:none}
-details.side summary::-webkit-details-marker{display:none}
-details.side summary::before{content:'▸ '}
-details.side[open] summary::before{content:'▾ '}
-.sec{display:flex;flex-direction:column;gap:6px;padding:6px 2px 2px}
-.sec button{width:100%}
-.sec select{width:100%}
-#sideshow{position:fixed;top:12px;right:12px;z-index:20;padding:4px 10px}
+#sidebar{flex:1;min-width:0;overflow:hidden auto;padding:10px 8px}
+.sidehead{display:flex;align-items:center;justify-content:space-between;margin:0 4px 10px}
+.sidehead button{padding:2px 9px}
+.navitem{display:flex;align-items:center;gap:9px;padding:10px 12px;border-radius:9px;cursor:pointer;font-weight:600;margin-bottom:6px;user-select:none;white-space:nowrap;overflow:hidden}
+.navitem:hover{background:var(--card)}
+.navitem.active{background:var(--accent);color:#fff}
+.navitem .nico{font-size:16px;flex:none}
+#sidewrap.icons .nlbl,#sidewrap.icons .sidetitle{display:none}
+#sidewrap.icons .navitem{justify-content:center;padding:10px 0}
+#sidewrap.icons .sidehead{justify-content:center}
 </style>
 </head>
 <body>
 <div id="layout">
+<div id="sidewrap">
+  <div id="sidedrag" title="拖动调整宽度 / drag to resize"></div>
+  <aside id="sidebar">
+    <div class="sidehead"><span class="sidetitle" data-i18n="side_title">导航</span><button id="sideicon" data-i18n-title="side_icons">»</button></div>
+    <div class="navitem active" data-view="photo" data-i18n-title="nav_photo"><span class="nico">🖼️</span><span class="nlbl" data-i18n="nav_photo">相册管理</span></div>
+    <div class="navitem" data-view="tagx" data-i18n-title="nav_tagx"><span class="nico">🏷️</span><span class="nlbl" data-i18n="nav_tagx">打标导出</span></div>
+    <div class="navitem" data-view="hist" data-i18n-title="nav_hist"><span class="nico">🕘</span><span class="nlbl" data-i18n="nav_hist">历史管理</span></div>
+    <div class="navitem" data-view="audit" data-i18n-title="nav_audit"><span class="nico">📋</span><span class="nlbl" data-i18n="nav_audit">审计日志</span></div>
+  </aside>
+</div>
 <div id="maincol">
 <header>
   <div class="bar">
-    <h1 data-i18n="title">二次元数据集人工复核台</h1>
+    <h1 id="viewtitle" data-i18n="nav_photo">相册管理</h1>
     <span class="pill" id="dbstat"></span>
     <span style="margin-left:auto"></span>
     <select id="langsel" title="Language / 语言"><option value="zh">中文</option><option value="en">English</option></select>
     <input type="file" id="file" accept=".csv">
     <span id="drop" data-i18n="drop">或拖拽 CSV 到此处</span>
     <select id="servercsvs"><option value="" data-i18n="load_csv">导入服务器 CSV…</option></select>
-    <button id="export" class="primary" data-i18n="export">导出复核 CSV</button>
-    <button id="exportindex" data-i18n="export_index">导出三库索引</button>
-    <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
     <span class="bar-sep"></span>
     <button id="tidy" data-i18n-title="tidy_title" data-i18n="tidy">隐藏工具栏</button>
   </div>
+</header>
+<div id="view-photo" class="view active">
   <div class="bar collapsible">
     <span class="bar-label" data-i18n="filter_label">筛选</span>
     <input type="text" id="q" data-i18n-ph="search">
@@ -262,99 +282,101 @@ details.side[open] summary::before{content:'▾ '}
     <button id="bsetrating" data-i18n="bsetrating">应用分级</button>
     <span class="k" id="hint"></span>
   </div>
-</header>
-<div id="archpanel"></div>
-<div id="grid"></div>
+  <div class="bar collapsible">
+    <span class="bar-label" data-i18n="side_photo">照片管理</span>
+    <span class="k" data-i18n="archive_label">归档：</span>
+    <select id="archscope" data-i18n-title="arch_scope_title">
+      <option value="all" data-i18n="arch_all">全部记录</option>
+      <option value="filtered" data-i18n="arch_filtered">当前筛选</option>
+    </select>
+    <select id="ttime" data-i18n-title="ttime_title">
+      <option value="date" data-i18n="ttime_date">时间=日期</option>
+      <option value="batch" data-i18n="ttime_batch">时间=批次</option>
+    </select>
+    <span class="k" data-i18n="seg_label">归档层级：</span>
+    <select id="seg1" data-i18n-title="seg_title">
+      <option value="time" data-i18n="seg_time">时间</option>
+      <option value="character" data-i18n="seg_character">角色</option>
+      <option value="grade" data-i18n="seg_grade">人工判定</option>
+      <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
+      <option value="auto" data-i18n="seg_auto">自动判定</option>
+      <option value="ai" data-i18n="seg_ai">AI 生成</option>
+      <option value="" data-i18n="seg_none">无</option>
+    </select>
+    <select id="seg2" data-i18n-title="seg_title">
+      <option value="time" data-i18n="seg_time">时间</option>
+      <option value="character" selected data-i18n="seg_character">角色</option>
+      <option value="grade" data-i18n="seg_grade">人工判定</option>
+      <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
+      <option value="auto" data-i18n="seg_auto">自动判定</option>
+      <option value="ai" data-i18n="seg_ai">AI 生成</option>
+      <option value="" data-i18n="seg_none">无</option>
+    </select>
+    <select id="seg3" data-i18n-title="seg_title">
+      <option value="time" data-i18n="seg_time">时间</option>
+      <option value="character" data-i18n="seg_character">角色</option>
+      <option value="grade" selected data-i18n="seg_grade">人工判定</option>
+      <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
+      <option value="auto" data-i18n="seg_auto">自动判定</option>
+      <option value="ai" data-i18n="seg_ai">AI 生成</option>
+      <option value="" data-i18n="seg_none">无</option>
+    </select>
+    <select id="seg4" data-i18n-title="seg_title">
+      <option value="time" data-i18n="seg_time">时间</option>
+      <option value="character" data-i18n="seg_character">角色</option>
+      <option value="grade" data-i18n="seg_grade">人工判定</option>
+      <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
+      <option value="auto" data-i18n="seg_auto">自动判定</option>
+      <option value="ai" data-i18n="seg_ai">AI 生成</option>
+      <option value="" selected data-i18n="seg_none">无</option>
+    </select>
+    <label class="k"><input type="checkbox" id="incun"> <span data-i18n="incun">含未复核</span></label>
+    <button id="prevarch" data-i18n="prevarch">预览归档</button>
+    <button id="doarch" class="primary" data-i18n="doarch">执行归档</button>
+    <button id="undarch" disabled data-i18n="undarch">撤销上次归档</button>
+    <button id="openarch" data-i18n="openarch">打开归档目录</button>
+  </div>
+  <div id="archpanel" class="panelbox"></div>
+  <div id="grid"></div>
 </div>
-<div id="sidewrap">
-  <div id="sidedrag" title="拖动调整宽度 / drag to resize"></div>
-  <aside id="sidebar">
-    <div class="sidehead"><b data-i18n="side_title">侧边栏</b><button id="sidehide" data-i18n-title="side_hide_title">»</button></div>
-    <details class="side" open>
-      <summary><span data-i18n="side_tag">打标</span></summary>
-      <div class="sec">
-        <div class="k"><span data-i18n="raw_before">raw 待处理</span> <b id="rawcount">0</b> <span data-i18n="raw_after">张</span></div>
-        <button id="tagraw" data-i18n="tagraw">打标 raw 并载入</button>
-        <label class="k" id="gpulabel" style="display:none"><input type="checkbox" id="usegpu" checked> <span id="gpuname" data-i18n="gpu_accel">GPU 加速</span></label>
-        <div class="k" id="tagstatus"></div>
-        <button id="redetect" data-i18n-title="redetect_title" data-i18n="redetect">重检测 GPU</button>
-      </div>
-    </details>
-    <details class="side" open>
-      <summary><span data-i18n="side_photo">照片管理</span></summary>
-      <div class="sec">
-        <div class="k" data-i18n="archive_label">归档：</div>
-        <select id="archscope" data-i18n-title="arch_scope_title">
-          <option value="all" data-i18n="arch_all">全部记录</option>
-          <option value="filtered" data-i18n="arch_filtered">当前筛选</option>
-        </select>
-        <select id="ttime" data-i18n-title="ttime_title">
-          <option value="date" data-i18n="ttime_date">时间=日期</option>
-          <option value="batch" data-i18n="ttime_batch">时间=批次</option>
-        </select>
-        <div class="k" data-i18n="seg_label">归档层级：</div>
-        <select id="seg1" data-i18n-title="seg_title">
-          <option value="time" data-i18n="seg_time">时间</option>
-          <option value="character" data-i18n="seg_character">角色</option>
-          <option value="grade" data-i18n="seg_grade">人工判定</option>
-          <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
-          <option value="auto" data-i18n="seg_auto">自动判定</option>
-          <option value="ai" data-i18n="seg_ai">AI 生成</option>
-          <option value="" data-i18n="seg_none">无</option>
-        </select>
-        <select id="seg2" data-i18n-title="seg_title">
-          <option value="time" data-i18n="seg_time">时间</option>
-          <option value="character" selected data-i18n="seg_character">角色</option>
-          <option value="grade" data-i18n="seg_grade">人工判定</option>
-          <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
-          <option value="auto" data-i18n="seg_auto">自动判定</option>
-          <option value="ai" data-i18n="seg_ai">AI 生成</option>
-          <option value="" data-i18n="seg_none">无</option>
-        </select>
-        <select id="seg3" data-i18n-title="seg_title">
-          <option value="time" data-i18n="seg_time">时间</option>
-          <option value="character" data-i18n="seg_character">角色</option>
-          <option value="grade" selected data-i18n="seg_grade">人工判定</option>
-          <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
-          <option value="auto" data-i18n="seg_auto">自动判定</option>
-          <option value="ai" data-i18n="seg_ai">AI 生成</option>
-          <option value="" data-i18n="seg_none">无</option>
-        </select>
-        <select id="seg4" data-i18n-title="seg_title">
-          <option value="time" data-i18n="seg_time">时间</option>
-          <option value="character" data-i18n="seg_character">角色</option>
-          <option value="grade" data-i18n="seg_grade">人工判定</option>
-          <option value="rating" data-i18n="seg_rating">分级 s/q/e</option>
-          <option value="auto" data-i18n="seg_auto">自动判定</option>
-          <option value="ai" data-i18n="seg_ai">AI 生成</option>
-          <option value="" selected data-i18n="seg_none">无</option>
-        </select>
-        <label class="k"><input type="checkbox" id="incun"> <span data-i18n="incun">含未复核</span></label>
-        <button id="prevarch" data-i18n="prevarch">预览归档</button>
-        <button id="doarch" class="primary" data-i18n="doarch">执行归档</button>
-        <button id="undarch" disabled data-i18n="undarch">撤销上次归档</button>
-        <button id="openarch" data-i18n="openarch">打开归档目录</button>
-        <span class="bar-sep"></span>
-        <button id="impdata" data-i18n="impdata">导入外部数据</button>
-        <button id="dspanel" data-i18n="dspanel">批次管理</button>
-      </div>
-    </details>
-    <details class="side">
-      <summary><span data-i18n="side_exphist">导出历史</span></summary>
-      <div class="sec">
-        <button id="exphist" data-i18n="exphist">导出历史</button>
-      </div>
-    </details>
-    <details class="side">
-      <summary><span data-i18n="side_audit">审计日志</span></summary>
-      <div class="sec">
-        <button id="auditbtn" data-i18n="auditbtn">审计日志</button>
-      </div>
-    </details>
-  </aside>
+<div id="view-tagx" class="view">
+  <div class="bar">
+    <span class="k"><span data-i18n="raw_before">raw 待处理</span> <b id="rawcount">0</b> <span data-i18n="raw_after">张</span></span>
+    <button id="tagraw" class="primary" data-i18n="tagraw">打标 raw 并载入</button>
+    <label class="k" id="gpulabel" style="display:none"><input type="checkbox" id="usegpu" checked> <span id="gpuname" data-i18n="gpu_accel">GPU 加速</span></label>
+    <span class="k" id="tagstatus"></span>
+    <button id="redetect" data-i18n-title="redetect_title" data-i18n="redetect">重检测 GPU</button>
+    <span class="bar-sep"></span>
+    <select id="expscope" data-i18n-title="exp_scope_title">
+      <option value="filtered" data-i18n="exp_filtered">导出当前筛选</option>
+      <option value="all" data-i18n="exp_all">导出全部记录</option>
+    </select>
+    <button id="export" class="primary" data-i18n="export">导出复核 CSV</button>
+    <button id="exportindex" data-i18n="export_index">导出三库索引</button>
+    <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
+    <span class="bar-sep"></span>
+    <button id="impdata" data-i18n="impdata">导入外部数据</button>
+    <button id="dspanel" data-i18n="dspanel">批次管理</button>
+  </div>
+  <div id="tagxpanel" class="panelbox"></div>
+</div>
+<div id="view-hist" class="view">
+  <div class="bar">
+    <button id="exphist" data-i18n="refresh">刷新</button>
+    <button id="openfolder2" data-i18n="openfolder">打开导出目录</button>
+    <span class="k" id="histstat"></span>
+  </div>
+  <div id="histbody" class="pagebody"></div>
+</div>
+<div id="view-audit" class="view">
+  <div class="bar">
+    <button id="auditbtn" data-i18n="refresh">刷新</button>
+    <span class="k" id="auditstat"></span>
+  </div>
+  <div id="auditbody" class="pagebody"></div>
 </div>
 </div>
-<div id="sideshow" style="display:none" data-i18n-title="side_show_title">◀</div>
+</div>
 <div id="modal"><button id="close" data-i18n="close">关闭 (Esc)</button><div id="mcontent"><div id="mimgbox"><img id="mimg"></div><div id="minfo"><div id="mscroll"></div><div id="mfoot"></div></div></div></div>
 <script>
 window.__INIT_LANG__="%%INIT_LANG%%";
@@ -416,6 +438,8 @@ const I18N={
     auditbtn:'审计日志', audit_h3:'操作审计日志（最近 300 条）', audit_empty:'暂无审计记录',
     col_time:'时间', col_file:'文件', col_scope:'范围', col_rows:'行数', col_acts:'操作', col_action:'操作', col_detail:'详情',
     tidy:'隐藏工具栏', tidy_show:'显示工具栏', tidy_title:'折叠/展开筛选与批量工具栏，只保留顶部常用按钮',
+    nav_photo:'相册管理', nav_tagx:'打标导出', nav_hist:'历史管理', nav_audit:'审计日志',
+    side_title:'导航', side_icons:'切换 详细/仅图标 模式', refresh:'刷新', hist_count:'共 {n} 条',
     side_title:'侧边栏', side_tag:'打标', side_photo:'照片管理', side_exphist:'导出历史', side_audit:'审计日志',
     side_hide_title:'收起侧边栏', side_show_title:'展开侧边栏',
     exp_confirm:'确认导出 CSV：范围「{scope}」，共 {n} 条记录（会写入导出历史）。继续？',
@@ -501,6 +525,8 @@ const I18N={
     auditbtn:'Audit log', audit_h3:'Audit log (last 300)', audit_empty:'No audit entries yet',
     col_time:'Time', col_file:'File', col_scope:'Scope', col_rows:'Rows', col_acts:'Actions', col_action:'Action', col_detail:'Detail',
     tidy:'Hide toolbars', tidy_show:'Show toolbars', tidy_title:'Collapse/expand the filter and bulk toolbars, keeping only the top bar',
+    nav_photo:'Photo management', nav_tagx:'Tagging & export', nav_hist:'History', nav_audit:'Audit log',
+    side_title:'Navigation', side_icons:'Toggle detail / icon-only mode', refresh:'Refresh', hist_count:'{n} records',
     side_title:'Sidebar', side_tag:'Tagging', side_photo:'Photo management', side_exphist:'Export history', side_audit:'Audit log',
     side_hide_title:'Collapse sidebar', side_show_title:'Expand sidebar',
     exp_confirm:'Confirm CSV export: scope "{scope}", {n} rows (a history record will be written). Continue?',
@@ -987,26 +1013,46 @@ $('tidy').onclick=()=>{
   $('tidy').textContent=document.body.classList.contains('tidy')?t('tidy_show'):t('tidy_hide');
 };
 
-/* ---- sidebar: collapse / drag-resize ---- */
+/* ---- view switching ---- */
+const VIEW_TITLES={photo:'nav_photo',tagx:'nav_tagx',hist:'nav_hist',audit:'nav_audit'};
+let curView='photo';
+function showView(name){
+  curView=name;
+  document.querySelectorAll('.view').forEach(v=>v.classList.toggle('active',v.id==='view-'+name));
+  document.querySelectorAll('.navitem').forEach(n=>n.classList.toggle('active',n.dataset.view===name));
+  $('viewtitle').textContent=t(VIEW_TITLES[name]);
+}
+document.querySelectorAll('.navitem').forEach(n=>n.onclick=()=>{
+  showView(n.dataset.view);
+  if(n.dataset.view==='hist')showExportHistory();
+  if(n.dataset.view==='audit')showAudit();
+});
+
+/* ---- sidebar: detail / icon modes + drag-resize ---- */
 (function(){
-  const wrap=$('sidewrap'), show=$('sideshow');
+  const wrap=$('sidewrap');
   try{
-    const w=parseInt(localStorage.getItem('side_width')||'300',10);
-    if(w>=230&&w<=560)wrap.style.width=w+'px';
+    const w=parseInt(localStorage.getItem('side_width')||'212',10);
+    if(w>=150&&w<=380)wrap.style.width=w+'px';
   }catch(e){}
-  $('sidehide').onclick=()=>{wrap.classList.add('hide');show.style.display='block';};
-  show.onclick=()=>{wrap.classList.remove('hide');show.style.display='none';};
+  $('sideicon').onclick=()=>{
+    const icons=wrap.classList.toggle('icons');
+    $('sideicon').textContent=icons?'«':'»';
+    try{localStorage.setItem('side_icons',icons?'1':'0');}catch(e){}
+  };
+  try{if(localStorage.getItem('side_icons')==='1'){wrap.classList.add('icons');$('sideicon').textContent='«';}}catch(e){}
   let drag=false,sx=0,sw=0;
-  $('sidedrag').addEventListener('mousedown',e=>{drag=true;sx=e.clientX;sw=wrap.getBoundingClientRect().width;e.preventDefault();});
+  $('sidedrag').addEventListener('mousedown',e=>{
+    if(wrap.classList.contains('icons'))return;
+    drag=true;sx=e.clientX;sw=wrap.getBoundingClientRect().width;e.preventDefault();});
   document.addEventListener('mousemove',e=>{
     if(!drag)return;
-    const w=Math.max(230,Math.min(560,sw+(sx-e.clientX)));
-    wrap.style.width=w+'px';
+    wrap.style.width=Math.max(150,Math.min(380,sw+(sx-e.clientX)))+'px';
   });
   document.addEventListener('mouseup',()=>{
     if(!drag)return;
     drag=false;
-    try{localStorage.setItem('side_width',String(parseInt(wrap.style.width,10)||300));}catch(e){}
+    try{localStorage.setItem('side_width',String(parseInt(wrap.style.width,10)||212));}catch(e){}
   });
 })();
 
@@ -1022,9 +1068,10 @@ async function loadDatasets(){
     datasets.map(x=>`<option value="${esc(x.name)}">${esc(x.name)} (${x.images})</option>`).join('');
   sel.value=cur;
 }
-function closePanel(){$('archpanel').classList.remove('show');}
+function closePanel(){document.querySelectorAll('.panelbox.show').forEach(p=>p.classList.remove('show'));}
+function activePanel(){return document.querySelector('.view.active .panelbox')||$('archpanel');}
 function panelFrame(inner){
-  const p=$('archpanel');
+  const p=activePanel();
   p.innerHTML=`<div style="position:sticky;top:-9px;z-index:3;background:var(--card);border-bottom:1px solid var(--border);padding:5px 0 5px;text-align:right"><button onclick="closePanel()">${esc(t('close'))} (Esc)</button></div>`+inner;
   p.classList.add('show');
 }
@@ -1125,18 +1172,19 @@ async function exportMerged(){
 $('impdata').onclick=showImport;
 $('dspanel').onclick=showDatasets;
 
-/* ---- export history & audit log ---- */
+/* ---- export history & audit log pages ---- */
 async function showExportHistory(){
   try{
     const d=await fetch('/api/export_history').then(r=>r.json());
-    const rows=(d.history||[]).map(x=>`<tr><td>${esc(x.ts)}</td><td><b>${esc(x.filename)}</b></td>
+    const hist=d.history||[];
+    const rows=hist.map(x=>`<tr><td>${esc(x.ts)}</td><td><b>${esc(x.filename)}</b></td>
       <td>${esc(x.scope)}</td><td>${x.row_count}</td>
       <td><button onclick="delExportRecord(${x.id})">${esc(t('exphist_del'))}</button></td></tr>`).join('')||
       `<tr><td colspan="5" class="k">${esc(t('exphist_empty'))}</td></tr>`;
-    panelFrame(`<h3>${esc(t('exphist_h3'))}</h3>
-      <table><tr><th>${esc(t('col_time'))}</th><th>${esc(t('col_file'))}</th><th>${esc(t('col_scope'))}</th>
-      <th>${esc(t('col_rows'))}</th><th>${esc(t('col_acts'))}</th></tr>${rows}</table>
-      <div style="margin-top:8px"><button onclick="fetch('/api/open_folder')">${esc(t('openfolder'))}</button></div>`);
+    $('histbody').innerHTML=`<h3 style="margin:4px 0 10px">${esc(t('exphist_h3'))}</h3>
+      <table class="pagetable"><tr><th>${esc(t('col_time'))}</th><th>${esc(t('col_file'))}</th><th>${esc(t('col_scope'))}</th>
+      <th>${esc(t('col_rows'))}</th><th>${esc(t('col_acts'))}</th></tr>${rows}</table>`;
+    $('histstat').textContent=t('hist_count',{n:hist.length});
   }catch(e){alert(String(e));}
 }
 async function delExportRecord(id){
@@ -1151,16 +1199,19 @@ async function delExportRecord(id){
 async function showAudit(){
   try{
     const d=await fetch('/api/audit').then(r=>r.json());
-    const rows=(d.log||[]).map(x=>`<tr><td>${esc(x.ts)}</td><td><b>${esc(x.action)}</b></td>
+    const log=d.log||[];
+    const rows=log.map(x=>`<tr><td>${esc(x.ts)}</td><td><b>${esc(x.action)}</b></td>
       <td>${esc(x.detail)}</td><td>${x.row_count}</td></tr>`).join('')||
       `<tr><td colspan="4" class="k">${esc(t('audit_empty'))}</td></tr>`;
-    panelFrame(`<h3>${esc(t('audit_h3'))}</h3>
-      <table><tr><th>${esc(t('col_time'))}</th><th>${esc(t('col_action'))}</th>
-      <th>${esc(t('col_detail'))}</th><th>${esc(t('col_rows'))}</th></tr>${rows}</table>`);
+    $('auditbody').innerHTML=`<h3 style="margin:4px 0 10px">${esc(t('audit_h3'))}</h3>
+      <table class="pagetable"><tr><th>${esc(t('col_time'))}</th><th>${esc(t('col_action'))}</th>
+      <th>${esc(t('col_detail'))}</th><th>${esc(t('col_rows'))}</th></tr>${rows}</table>`;
+    $('auditstat').textContent=t('hist_count',{n:log.length});
   }catch(e){alert(String(e));}
 }
 $('exphist').onclick=showExportHistory;
 $('auditbtn').onclick=showAudit;
+$('openfolder2').onclick=()=>fetch('/api/open_folder');
 
 $('tagraw').onclick=tagRaw;
 $('prevarch').onclick=showArchivePreview;
@@ -1186,6 +1237,7 @@ $('langsel').addEventListener('change',e=>{
   LANG=e.target.value;
   try{localStorage.setItem('tagger_lang',LANG);}catch(err){}
   applyI18n(); refreshCSVList(); if(lastCaps) applyCaps(lastCaps); render();
+  showView(curView);
   if($('modal').classList.contains('show'))renderModal();
 });
 applyI18n();
