@@ -28,6 +28,7 @@ animeImages-taggnig-categorization-tool\
 ├── requirements_torch.txt PyTorch 官方 CPU 源依赖清单
 ├── tagger_filter.py       打标与置信度筛选主脚本
 ├── backfill_from_archive.py  从归档目录回填人工判定到重新打标的 CSV
+├── tagger_db.py           SQLite 表结构、迁移、状态历史与三库索引
 ├── review_gui.py          本地复核台（Python 标准库 HTTP 服务 + 单页前端）
 ├── tagger_thresholds.json 均衡档阈值配置，可调而不必重跑模型
 ├── gpu_python.txt         可选：手动指定带 GPU 版 torch 的 Python 路径
@@ -36,8 +37,10 @@ animeImages-taggnig-categorization-tool\
 └── data\
     ├── raw\               待打标的原始图片放这里
     ├── tagged\            打标 CSV 与人工复核导出的 CSV
-    ├── review\            待人工复核清单
+    ├── review\            待人工复核清单与 CSV 备份
+    ├── index\             导出的三库索引 CSV（角色 / 风格 / 姿势）
     ├── thumbs\            缩略图缓存（自动生成）
+    ├── tagger.db          本地 SQLite 数据库（运行数据，不进 git）
     └── archived\          按「时间 → 角色 → 分组 [→ AI 归属]」归档的照片
 ```
 
@@ -59,7 +62,7 @@ animeImages-taggnig-categorization-tool\
    - 脚本会检测 `python\python.exe` 和依赖是否齐全；缺失时自动调用 `安装依赖.bat` 或 `install_deps.bat`，从官方渠道下载并按顺序安装，无需手动敲命令。
    - 启动脚本的语言决定控制台提示、复核台初始界面语言以及后台打标日志语言；进入复核台后仍可随时切换语言。
    - 若网络慢或被挡，先开启代理再双击；pip 会自动读取系统代理环境变量。
-4. 打标完成后，复核台会列出 `data\tagged\` 下的 CSV，并自动载入**最新一份图片路径有效的**（或可按归档日志恢复的），不会误载入已失效的历史 CSV。
+4. 打标完成后，复核台会自动把新 CSV 导入 `data\tagger.db`，默认显示**所有已打标照片**——未人工复核的在前，再按最近改动排序；无需选择 CSV，CSV 仅作为导入/导出格式。
 
 ### 2.2 分发瘦身（可选）
 
@@ -208,11 +211,15 @@ PixAI v1.0 官方默认阈值偏召回（如 character 0.27），用于数据筛
 
 `review_gui.py` 内置完整中英字典 `I18N`，覆盖全部按钮、筛选器、卡片字段、分级判定、弹窗与提示文案。启动脚本通过 `--lang zh|en` 指定初始语言；页面顶部的 **Language / 语言** 下拉可随时即时切换，并保存在浏览器 `localStorage`。后台打标日志也跟随当前语言。归档目录名（`通过/待定/剔除`、`AI生成_高置信` 等）保持固定，不会因界面语言变化而把已有归档拆散。
 
-### 导入 CSV
+### SQLite 状态管理
 
-- 顶部「加载服务器 CSV」下拉列出 `data\tagged\` 下全部 CSV；启动时自动挑选**最新且图片路径全部有效**的一份（优先零缺失），不再按文件名排序盲选最后一个。
-- 载入历史 CSV 时，若 `file` 指向的图片已被归档，复核台会按 `data\archived\_archive_log.jsonl` 自动还原为归档路径（保留 `original_file`）并给出提示；点「导出复核 CSV」即可把修正后的路径保存到磁盘。
-- 支持「选择 CSV」按钮，或把 CSV 直接拖拽进页面；本地任意路径的 CSV 都能导入查看（图片路径按 CSV 的 `file` 列解析）。
+`data\tagger.db` 是路径、自动打标、人工判定、变更历史与归档记录的唯一真相源。它是**本机运行数据，不进 git**（`.gitignore` 忽略 `data/**` 但保留 `.gitkeep` 骨架），仓库只维护 `tagger_db.py` 中的表结构与迁移代码；跨设备同步可整体拷贝 `data\` 目录或用 CSV 导入导出。
+
+- **默认视图**：不引用 CSV、无任何筛选时显示**全部已打标照片**，排序为「未人工复核在前，再按 `updated_at DESC`」。
+- **三层状态**：自动层（`status`、`rating`、AI 信号、标签）重打标时刷新；人工层（`human_status`、`human_rating`、`human_note`）优先级最高，重打标不覆盖；生命周期层（`file`、`original_file`、`archived`、`archive_group`）。
+- **历史与撤销**：每次人工状态变更写入 `state_history` 并带批次号，「撤销上次批量」刷新页面后仍可用；归档与撤销归档是单事务，文件和数据库同步更新。
+- **迁移**：空库首次启动自动执行 `tagger_db.migrate()`，导入 `data\tagged\*.csv` 与 `data\archived\_archive_log.jsonl`，按日志把旧 raw 路径归一到归档路径，并按归档目录「通过/待定/剔除」回填 `human_status`。也可手动运行 `python\python.exe tagger_db.py`。
+- **CSV 交换格式**：「选择 CSV」、拖拽 CSV 或「导入服务器 CSV」都会把行写入 SQLite（冲突时保留已有人工字段）；「导出复核 CSV」从当前筛选或全库写回 `data\tagged\reviewed_<时间戳>.csv`。
 
 ### 筛选器（可叠加）
 
@@ -223,9 +230,14 @@ PixAI v1.0 官方默认阈值偏召回（如 character 0.27），用于数据筛
 | 分级 | 全部 / `rating:s`（安全） / `rating:q`（存疑） / `rating:e`（露骨），中英均本地化；按**生效分级**筛选（含人工修正） |
 | 分级判定 | 全部 / 合理 / 需留意 / 边界冲突 / 无分数 |
 | AI 信号 | 全部 / 高置信 AI / 疑似 AI / 疑似辅助 / 无信号 |
-| 关键词 | 匹配文件名、角色、标签、原因、备注 |
+| 归档状态 | 全部 / **未归档** / 已归档（筛 `archived`） |
+| 关键词 | 匹配文件名、角色、标签、原因、备注、归档分组 |
 
-典型复核队列：**自动：待复核 + 人工：未复核**。
+典型复核队列：**自动：待复核 + 人工：未复核 + 未归档**。
+
+### 三库索引（阶段 4）
+
+`image_tags` 按类别存储标签与置信度，支持快速 SQL 检索与共现统计。点「导出三库索引」生成 `data\index\index_character.csv`、`index_style.csv`、`index_pose.csv`（角色 / 风格+IP / 姿势+构图锚点），供主线提示词路由使用。
 
 ### 人工修改分级（i18n）
 
@@ -270,7 +282,7 @@ q/e 分界线的本质是**是否直接可见性器官或露骨性行为**，而
 
 ### 导出
 
-先用导出范围下拉选「导出当前筛选」（默认，只导出当前展示的行）或「导出全部记录」，再点「导出复核 CSV」写回 `data\tagged\<原名>_reviewed.csv`，保留原 CSV 全部列并追加 `human_status`、`human_note`、`human_rating`。存在人工修正分级时，导出的 `rating` 保留自动原判、`human_rating` 存人工值，重新导入后「恢复自动」仍可用；点「打开导出目录」直接弹出文件夹。
+先用导出范围下拉选「导出当前筛选」（默认，只导出当前展示的行）或「导出全部记录」，再点「导出复核 CSV」从 SQLite 写回 `data\tagged\reviewed_<时间戳>.csv`，保留全部列并包含 `human_status`、`human_note`、`human_rating`、`original_file`、`archive_group`。存在人工修正分级时，导出的 `rating` 保留自动原判、`human_rating` 存人工值，重新导入后「恢复自动」仍可用；点「打开导出目录」直接弹出文件夹。
 
 ---
 
@@ -301,7 +313,7 @@ data\archived\<时间>\<角色>\<分组>[\<AI 归属>]\<文件名>
 - 「预览归档」先列出每个目标目录各多少张，确认后点「执行归档」；同名文件自动加 `_1` 避让，不覆盖。
 - **归档范围**：执行前可选「全部记录」（默认）或「当前筛选」，预览与执行采用同一范围。
 - 「撤销上次归档」按批次原路移回；每次移动写入 `data\archived\_archive_log.jsonl` 便于追溯，刷新页面后仍能撤销日志中的最新批次。
-- 归档完成后**自动把更新后的 `file` 路径写回当前加载的 CSV**（并追加 `original_file` 记录最早来源），重新打开 CSV 不会断图；撤销归档也会同步写回。若某张图确实缺失，卡片会显示「图片缺失」而不是空白缩略图。
+- 归档完成后在 SQLite 单事务内更新 `file` / `original_file` / `archived` / `archive_group`（并保留文本日志 `data\archived\_archive_log.jsonl` 以兼容旧流程），撤销归档同时还原文件与数据库状态。若某张图确实缺失，卡片会显示「图片缺失」而不是空白缩略图。
 
 两种典型用法：
 1. **人工复核后归档**：打标 raw → 筛「人工：未复核」逐张或一键通过/剔除 → 执行归档（默认按人工判定分组）。

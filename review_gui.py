@@ -25,6 +25,10 @@ from urllib.parse import parse_qs, urlparse
 
 from PIL import Image, ImageOps
 
+if str(Path(__file__).resolve().parent) not in sys.path:
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tagger_db
+
 try:
     import pillow_heif
     pillow_heif.register_heif_opener()
@@ -38,6 +42,9 @@ THUMB_DIR = DEFAULT_DATA_DIR / "thumbs"
 RAW_DIR = DEFAULT_DATA_DIR / "raw"
 ARCHIVE_DIR = DEFAULT_DATA_DIR / "archived"
 ARCHIVE_LOG = ARCHIVE_DIR / "_archive_log.jsonl"
+DB_CONN = None
+DB_PATH = None
+DB_LOCK = threading.Lock()
 GPU_INFO = {"backend": "cpu", "python": "", "torch": "", "detail": "未检测到可用 GPU 环境"}
 TAG_STATE = {"running": False, "lines": [], "out": "", "error": ""}
 IMAGE_EXTS = {
@@ -57,21 +64,27 @@ HTML = r"""<!doctype html>
 :root{--bg:#111317;--panel:#191c22;--card:#20242c;--border:#2d323c;--fg:#e6e9ef;--muted:#9aa2b1;--ok:#2e9e6b;--warn:#d29a2c;--bad:#c95050;--accent:#4d8ce0}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--fg);font:13px/1.5 "Segoe UI","Microsoft YaHei",sans-serif}
-header{position:sticky;top:0;z-index:10;background:var(--panel);border-bottom:1px solid var(--border);padding:10px 16px}
-.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-h1{font-size:15px;font-weight:600;margin:0 12px 0 0}
-button,select,input{background:var(--card);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:5px 9px;font:inherit;cursor:pointer}
+header{position:sticky;top:0;z-index:10;background:var(--panel);border-bottom:1px solid var(--border);box-shadow:0 2px 8px #0004}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 16px;border-top:1px solid var(--border)}
+.bar:first-child{border-top:0;padding-top:10px}
+.bar-label{font-size:11px;font-weight:600;color:var(--accent);min-width:34px;letter-spacing:.04em}
+.bar-sep{width:1px;height:20px;background:var(--border);margin:0 4px}
+h1{font-size:15px;font-weight:600;margin:0 4px 0 0}
+.pill{background:var(--card);border:1px solid var(--border);border-radius:999px;padding:2px 10px;font-size:11px;color:var(--muted)}
+.pill b{color:var(--fg)}
+button,select,input{background:var(--card);color:var(--fg);border:1px solid var(--border);border-radius:6px;padding:5px 9px;font:inherit;cursor:pointer;transition:border-color .12s,background .12s}
 button:hover,select:hover{border-color:var(--accent)}
+button:disabled{opacity:.45;cursor:default}
 button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
-input[type=text]{min-width:150px;cursor:text}
-.stat{color:var(--muted);margin-left:auto;font-size:12px}
+input[type=text]{min-width:170px;cursor:text}
+.stat{color:var(--muted);margin-left:auto;font-size:11px;flex-basis:100%;text-align:right;line-height:1.4}
 .stat b{color:var(--fg)}
 #drop{border:1px dashed var(--border);border-radius:8px;padding:8px 14px;color:var(--muted);cursor:pointer}
 #drop.over{border-color:var(--accent);color:var(--fg)}
-#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:12px;padding:14px 16px 40px}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(244px,1fr));gap:14px;padding:16px 18px 44px;align-items:start}
 .card{background:var(--card);border:1px solid var(--border);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
 .card.s-ok{border-color:#2e6b4f}.card.s-reject{border-color:#7a3838}.card.s-review{border-color:#7d6028}
-.thumb{position:relative;height:250px;background:#0d0f12;display:flex;align-items:center;justify-content:center;cursor:zoom-in;overflow:hidden}
+.thumb{position:relative;height:230px;background:#0d0f12;display:flex;align-items:center;justify-content:center;cursor:zoom-in;overflow:hidden}
 .thumb img{max-width:100%;max-height:100%;object-fit:contain}
 .badge{position:absolute;top:6px;left:6px;padding:2px 7px;border-radius:4px;font-size:11px;font-weight:600;background:#2c3038;color:var(--fg)}
 .badge.ok{background:#1e5c40;color:#bdf0d6}.badge.review{background:#5c471e;color:#f6dfae}.badge.reject{background:#632828;color:#f4c2c2}
@@ -90,38 +103,40 @@ input[type=text]{min-width:150px;cursor:text}
 .judge.ok{background:#1e5c40;color:#bdf0d6}.judge.warn{background:#5c471e;color:#f6dfae}.judge.bad{background:#632828;color:#f4c2c2}.judge.none{background:#2c3038;color:var(--muted)}
 .rbar{display:flex;height:9px;border-radius:5px;overflow:hidden;margin:6px 0;background:#2c3038}
 .rbar i{display:block;height:100%}
-.acts{display:flex;gap:4px;padding:6px 8px 8px;border-top:1px solid var(--border)}
-.acts button{flex:1;padding:4px 2px;font-size:11px}
+.acts{display:flex;gap:5px;padding:7px 8px;border-top:1px solid var(--border)}
+.acts button{flex:1;height:28px;padding:3px 2px;font-size:11px}
 .acts button.sel.ok{background:var(--ok);border-color:var(--ok);color:#fff}
 .acts button.sel.reject{background:var(--bad);border-color:var(--bad);color:#fff}
 .acts button.sel.review{background:var(--warn);border-color:var(--warn);color:#fff}
 .racts{display:flex;gap:4px;align-items:center;padding:6px 8px 8px;border-top:1px solid var(--border)}
-.racts button{flex:1;padding:3px 2px;font-size:11px}
+.racts button{flex:1;height:24px;padding:2px;font-size:11px}
 .racts button.sel.s{background:var(--ok);border-color:var(--ok);color:#fff}
 .racts button.sel.q{background:var(--warn);border-color:var(--warn);color:#fff}
 .racts button.sel.e{background:var(--bad);border-color:var(--bad);color:#fff}
-#mrating{display:flex;gap:6px;align-items:center;margin-top:10px}
-#mrating button{flex:1;padding:5px 2px;font-size:11px}
+#modal{position:fixed;inset:0;background:#000c;display:none;z-index:30;align-items:center;justify-content:center;padding:20px}
+#modal.show{display:flex}
+#mcontent{background:var(--panel);border:1px solid var(--border);border-radius:12px;max-width:94vw;max-height:92vh;display:flex;overflow:hidden}
+#mimg{max-width:66vw;max-height:90vh;object-fit:contain;background:#0b0c0f}
+#minfo{width:360px;height:min(90vh,900px);display:flex;flex-direction:column;font-size:12px}
+#mscroll{flex:1;min-height:0;overflow:auto;padding:14px 14px 8px}
+#mscroll h2{font-size:14px;margin:0 0 10px}
+#mscroll table{width:100%;border-collapse:collapse}
+#mscroll td{padding:3px 4px;border-bottom:1px solid var(--border);vertical-align:top;word-break:break-all}
+#mscroll td:first-child{color:var(--muted);width:116px}
+#mfoot{flex:none;padding:10px 14px 14px;border-top:1px solid var(--border);background:var(--panel)}
+#mrating{display:flex;gap:6px;align-items:center;margin-bottom:10px}
+#mrating button{flex:1;height:30px;padding:4px 2px;font-size:11px}
 #mrating button.sel.s{background:var(--ok);border-color:var(--ok);color:#fff}
 #mrating button.sel.q{background:var(--warn);border-color:var(--warn);color:#fff}
 #mrating button.sel.e{background:var(--bad);border-color:var(--bad);color:#fff}
-#modal{position:fixed;inset:0;background:#000c;display:none;z-index:30;align-items:center;justify-content:center;padding:24px}
-#modal.show{display:flex}
-#mcontent{background:var(--panel);border:1px solid var(--border);border-radius:12px;max-width:92vw;max-height:92vh;display:flex;overflow:hidden}
-#mimg{max-width:66vw;max-height:90vh;object-fit:contain;background:#0b0c0f}
-#minfo{width:340px;padding:14px;overflow:auto;font-size:12px}
-#minfo h2{font-size:14px;margin:0 0 10px}
-#minfo table{width:100%;border-collapse:collapse}
-#minfo td{padding:3px 4px;border-bottom:1px solid var(--border);vertical-align:top;word-break:break-all}
-#minfo td:first-child{color:var(--muted);width:110px}
-#macts{display:flex;gap:6px;margin-top:14px;border-top:1px solid var(--border);padding-top:12px}
-#macts button{flex:1;padding:7px 2px}
+#macts{display:flex;gap:6px;border-top:1px solid var(--border);padding-top:10px}
+#macts button{flex:1;height:34px;padding:6px 2px}
 #macts button.sel.ok{background:var(--ok);border-color:var(--ok);color:#fff}
 #macts button.sel.reject{background:var(--bad);border-color:var(--bad);color:#fff}
 #macts button.sel.review{background:var(--warn);border-color:var(--warn);color:#fff}
 #mnav{display:flex;gap:6px;margin-top:8px}
-#mnav button{flex:1;font-size:11px;padding:4px}
-#close{position:absolute;top:12px;right:12px}
+#mnav button{flex:1;height:26px;font-size:11px;padding:3px}
+#close{position:absolute;top:12px;right:12px;z-index:1}
 #archpanel{background:var(--card);border-bottom:1px solid var(--border);padding:8px 16px;display:none;max-height:240px;overflow:auto;font-size:12px}
 #archpanel.show{display:block}
 #archpanel h3{font-size:12px;margin:0 0 6px;color:var(--fg)}
@@ -133,12 +148,20 @@ input[type=text]{min-width:150px;cursor:text}
 </head>
 <body>
 <header>
-  <div class="row">
+  <div class="bar">
     <h1 data-i18n="title">二次元数据集人工复核台</h1>
+    <span class="pill" id="dbstat"></span>
+    <span style="margin-left:auto"></span>
     <select id="langsel" title="Language / 语言"><option value="zh">中文</option><option value="en">English</option></select>
     <input type="file" id="file" accept=".csv">
     <span id="drop" data-i18n="drop">或拖拽 CSV 到此处</span>
-    <select id="servercsvs"><option value="" data-i18n="load_csv">加载服务器 CSV…</option></select>
+    <select id="servercsvs"><option value="" data-i18n="load_csv">导入服务器 CSV…</option></select>
+    <button id="export" class="primary" data-i18n="export">导出复核 CSV</button>
+    <button id="exportindex" data-i18n="export_index">导出三库索引</button>
+    <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
+  </div>
+  <div class="bar">
+    <span class="bar-label" data-i18n="filter_label">筛选</span>
     <input type="text" id="q" data-i18n-ph="search">
     <select id="ast" data-i18n-title="ast_title">
       <option value="" data-i18n="ast_all">全部自动判定</option>
@@ -173,21 +196,25 @@ input[type=text]{min-width:150px;cursor:text}
       <option value="ai_assisted" data-i18n="aist_ai_assisted">疑似 AI 辅助</option>
       <option value="none" data-i18n="aist_none">无 AI 信号</option>
     </select>
+    <select id="arc" data-i18n-title="arc_title">
+      <option value="" data-i18n="arc_all">全部归档状态</option>
+      <option value="unarchived" data-i18n="arc_unarchived">未归档</option>
+      <option value="archived" data-i18n="arc_archived">已归档</option>
+    </select>
     <select id="expscope" data-i18n-title="exp_scope_title">
       <option value="filtered" data-i18n="exp_filtered">导出当前筛选</option>
       <option value="all" data-i18n="exp_all">导出全部记录</option>
     </select>
-    <button id="export" class="primary" data-i18n="export">导出复核 CSV</button>
-    <button id="openfolder" data-i18n="openfolder">打开导出目录</button>
     <span class="stat" id="stat"></span>
   </div>
-  <div class="row" style="margin-top:8px">
+  <div class="bar">
+    <span class="bar-label" data-i18n="bulk_label">批量</span>
     <span class="k"><span data-i18n="bulk_before">一键操作（仅作用于当前筛选</span> <b id="fcount">0</b> <span data-i18n="bulk_after">条）：</span></span>
     <button id="ba" data-i18n="ba">全部通过 (A)</button>
     <button id="br" data-i18n="br">全部剔除 (D)</button>
     <button id="bclear" data-i18n="bclear">清除人工标记</button>
     <button id="bundo" disabled data-i18n="bundo">撤销上次批量</button>
-    <span style="margin-left:8px"></span>
+    <span class="bar-sep"></span>
     <select id="brating" data-i18n-title="brating_title">
       <option value="rating:s" data-i18n="rst_s">分级 s（安全）</option>
       <option value="rating:q" data-i18n="rst_q">分级 q（存疑）</option>
@@ -197,13 +224,14 @@ input[type=text]{min-width:150px;cursor:text}
     <button id="bsetrating" data-i18n="bsetrating">应用分级</button>
     <span class="k" id="hint"></span>
   </div>
-  <div class="row" style="margin-top:8px;border-top:1px solid var(--border);padding-top:8px">
+  <div class="bar">
+    <span class="bar-label" data-i18n="flow_label">流程</span>
     <span class="k"><span data-i18n="raw_before">raw 待处理</span> <b id="rawcount">0</b> <span data-i18n="raw_after">张</span></span>
     <button id="tagraw" data-i18n="tagraw">打标 raw 并载入</button>
     <label class="k" id="gpulabel" style="display:none"><input type="checkbox" id="usegpu" checked> <span id="gpuname" data-i18n="gpu_accel">GPU 加速</span></label>
     <span class="k" id="tagstatus"></span>
     <button id="redetect" data-i18n-title="redetect_title" data-i18n="redetect">重检测 GPU</button>
-    <span style="margin-left:auto"></span>
+    <span class="bar-sep"></span>
     <span class="k" data-i18n="archive_label">归档：</span>
     <select id="archscope" data-i18n-title="arch_scope_title">
       <option value="all" data-i18n="arch_all">全部记录</option>
@@ -229,17 +257,22 @@ input[type=text]{min-width:150px;cursor:text}
 </header>
 <div id="archpanel"></div>
 <div id="grid"></div>
-<div id="modal"><button id="close" data-i18n="close">关闭 (Esc)</button><div id="mcontent"><img id="mimg"><div id="minfo"></div></div></div>
+<div id="modal"><button id="close" data-i18n="close">关闭 (Esc)</button><div id="mcontent"><img id="mimg"><div id="minfo"><div id="mscroll"></div><div id="mfoot"></div></div></div></div>
 <script>
 window.__INIT_LANG__="%%INIT_LANG%%";
-let rows=[], cols=[], shown=[], modalList=[], modalIdx=-1, undoStack=[];
+let rows=[], cols=[], shown=[], modalList=[], modalIdx=-1, undoStack=[], dbSummaryData={}, lastStateBatch='';
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let LANG=window.__INIT_LANG__||'zh';
 try{const saved=localStorage.getItem('tagger_lang');if(saved==='zh'||saved==='en')LANG=saved;}catch(e){}
 const I18N={
   zh:{
-    title:'二次元数据集人工复核台', drop:'或拖拽 CSV 到此处', load_csv:'加载服务器 CSV…', search:'搜索文件名 / 角色 / 标签',
+    title:'二次元数据集人工复核台', dbstat:'数据库 <b>{total}</b> 张 · 未归档 <b>{unarchived}</b> · 未人工复核 <b>{human_none}</b>',
+    filter_label:'筛选', bulk_label:'批量', flow_label:'流程',
+    arc_title:'按归档状态筛选', arc_all:'全部归档状态', arc_unarchived:'未归档', arc_archived:'已归档',
+    export_index:'导出三库索引', index_exported:'三库索引已导出：角色 {c} / 风格 {s} / 姿势 {p}',
+    hint_db_loaded:'已从数据库载入 {n} 条（未人工复核优先）', hint_csv_imported:'已导入 CSV 到数据库：{name}，共 {n} 条',
+    drop:'或拖拽 CSV 到此处', load_csv:'导入服务器 CSV…', search:'搜索文件名 / 角色 / 标签',
     ast_title:'按自动打标状态筛选', ast_all:'全部自动判定', ast_auto_accept:'自动：通过', ast_review:'自动：待复核', ast_reject:'自动：剔除',
     hst_title:'按人工复核状态筛选', hst_all:'全部人工状态', hst_none:'人工：未复核', hst_pass:'人工：通过', hst_review:'人工：待定', hst_reject:'人工：剔除',
     rst_title:'按分级筛选（含人工修正）', rst_all:'全部分级', rst_s:'分级 s（安全）', rst_q:'分级 q（存疑）', rst_e:'分级 e（露骨）', rating_auto:'恢复自动',
@@ -282,7 +315,12 @@ const I18N={
     detect_gpu:'正在检测 GPU…', detect_done:'GPU 检测完成', detect_fail:'检测失败：{err}', gpu_accel_rocm:'ROCm GPU 加速', gpu_accel_cuda:'CUDA GPU 加速'
   },
   en:{
-    title:'Anime Dataset Review Workbench', drop:'or drag a CSV here', load_csv:'Load server CSV…', search:'Search file / character / tags',
+    title:'Anime Dataset Review Workbench', dbstat:'DB <b>{total}</b> · unarchived <b>{unarchived}</b> · unreviewed <b>{human_none}</b>',
+    filter_label:'Filter', bulk_label:'Bulk', flow_label:'Flow',
+    arc_title:'Filter by archive status', arc_all:'All archive states', arc_unarchived:'Unarchived', arc_archived:'Archived',
+    export_index:'Export 3-library index', index_exported:'3-library index exported: character {c} / style {s} / pose {p}',
+    hint_db_loaded:'Loaded {n} rows from database (unreviewed first)', hint_csv_imported:'Imported CSV into database: {name}, {n} rows',
+    drop:'or drag a CSV here', load_csv:'Import server CSV…', search:'Search file / character / tags',
     ast_title:'Filter by auto tagging status', ast_all:'All auto decisions', ast_auto_accept:'Auto: pass', ast_review:'Auto: review', ast_reject:'Auto: reject',
     hst_title:'Filter by human review status', hst_all:'All human statuses', hst_none:'Human: unreviewed', hst_pass:'Human: pass', hst_review:'Human: maybe', hst_reject:'Human: reject',
     rst_title:'Filter by rating (including manual override)', rst_all:'All ratings', rst_s:'Rating: s (safe)', rst_q:'Rating: q (questionable)', rst_e:'Rating: e (explicit)', rating_auto:'Restore auto',
@@ -332,6 +370,7 @@ function applyI18n(){
   document.querySelectorAll('[data-i18n-title]').forEach(el=>el.title=t(el.dataset.i18nTitle));
   document.querySelectorAll('[data-i18n-ph]').forEach(el=>el.placeholder=t(el.dataset.i18nPh));
   $('langsel').value=LANG;
+  if(dbSummaryData.total!==undefined)updateDBStat(dbSummaryData);
 }
 const AUTO_KEY={auto_accept:'ast_auto_accept',review:'ast_review',reject:'ast_reject',pass:'hst_pass'};
 const HUMAN_KEY={pass:'hst_pass',review:'hst_review',reject:'hst_reject'};
@@ -387,53 +426,63 @@ function parseCSV(text){
   const head=out.shift();
   return {cols:head, rows:out.filter(r=>r.length===head.length).map(r=>Object.fromEntries(head.map((h,i)=>[h,r[i]])))};
 }
-function loadText(text,name){
-  const p=parseCSV(text);
-  if(!p.cols.includes('file')){alert(t('csv_no_file'));return;}
-  cols=p.cols;
-  rows=p.rows.map(r=>{
+function currentFilters(){
+  return {ast:$('ast').value, hst:$('hst').value, rst:$('rst').value, jst:$('jst').value,
+          aist:$('aist').value, arc:$('arc').value, q:$('q').value.trim()};
+}
+function sortRows(){
+  rows.sort((a,b)=>{
+    const ah=a.human_status?1:0, bh=b.human_status?1:0;
+    if(ah!==bh)return ah-bh;
+    return String(b.updated_at||'').localeCompare(String(a.updated_at||''))||((+b.id||0)-(+a.id||0));
+  });
+}
+function updateDBStat(s){
+  if(!s)return;
+  dbSummaryData=s;
+  $('dbstat').innerHTML=t('dbstat',s);
+}
+function loadRows(list,clist,summary){
+  cols=clist||Object.keys(list[0]||{});
+  rows=list.map(r=>{
     const x={...r, human_status:r.human_status||'', human_note:r.human_note||'', human_rating:r.human_rating||''};
     x._auto_rating=x.rating||'';
     if(x.human_rating) x.rating=x.human_rating;
     return x;
   });
-  if(!cols.includes('human_status')) cols.push('human_status');
-  if(!cols.includes('human_note')) cols.push('human_note');
-  if(!cols.includes('human_rating')) cols.push('human_rating');
-  undoStack=[]; $('bundo').disabled=true;
-  $('hint').textContent=t('hint_imported',{name,n:rows.length});
+  sortRows();
+  updateDBStat(summary);
   render();
-  resolvePaths();
 }
-async function resolvePaths(){
-  try{
-    const files=rows.map(r=>r.file).filter(Boolean);
-    if(!files.length)return 0;
-    const d=await fetch('/api/resolve_paths',{method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({files})}).then(r=>r.json());
-    const mp=d.map||{};
-    let n=0;
-    rows.forEach(r=>{const to=mp[r.file]; if(to){r.original_file=r.original_file||r.file; r.file=to; n++;}});
-    if(n && !cols.includes('original_file')) cols.push('original_file');
-    if(n){$('hint').textContent=t('hint_resolved',{n});render();}
-    return n;
-  }catch(e){return 0;}
+async function refreshFromDB(hint){
+  const d=await fetch('/api/images').then(r=>r.json());
+  loadRows(d.rows,d.cols,d.summary);
+  if(hint)$('hint').textContent=hint;
+  return d;
+}
+async function importCSVToDB(name,text){
+  const d=await fetch('/api/import_csv',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name,text:text||''})}).then(r=>r.json());
+  if(d.error){alert(d.error);return;}
+  await refreshFromDB(t('hint_csv_imported',{name:d.name,n:d.rows}));
 }
 async function loadServer(name){
   const r=await fetch('/api/csv?name='+encodeURIComponent(name));
   if(!r.ok){alert(t('csv_read_fail'));return;}
-  loadText(await r.text(), name);
+  await importCSVToDB(name, await r.text());
 }
 function filtered(){
-  const q=$('q').value.trim().toLowerCase(), ast=$('ast').value, hst=$('hst').value, rst=$('rst').value, jst=$('jst').value, aist=$('aist').value;
+  const f=currentFilters(), q=f.q.toLowerCase();
   return rows.filter(r=>{
-    if(ast && (r.status||'')!==ast) return false;
-    if(hst==='__none' ? !!r.human_status : (hst && r.human_status!==hst)) return false;
-    if(rst && r.rating!==rst) return false;
-    if(jst && ratingInfo(r).cls!==jst) return false;
-    if(aist && aiInfo(r).sig!==aist) return false;
+    if(f.ast && (r.status||'')!==f.ast) return false;
+    if(f.hst==='__none' ? !!r.human_status : (f.hst && r.human_status!==f.hst)) return false;
+    if(f.rst && r.rating!==f.rst) return false;
+    if(f.jst && (r.rating_verdict||ratingInfo(r).cls)!==f.jst) return false;
+    if(f.aist && aiInfo(r).sig!==f.aist) return false;
+    if(f.arc==='unarchived' && +r.archived) return false;
+    if(f.arc==='archived' && !+r.archived) return false;
     if(q){
-      const hay=(r.file+' '+r.top_character+' '+r.general_tags+' '+r.copyright_tags+' '+r.reasons+' '+r.human_note+' '+(r.status||'')+' '+(r.human_status||'')+' '+(r.rating||'')).toLowerCase();
+      const hay=(r.file+' '+r.top_character+' '+r.general_tags+' '+r.copyright_tags+' '+r.reasons+' '+r.human_note+' '+(r.status||'')+' '+(r.human_status||'')+' '+(r.rating||'')+' '+(r.archive_group||'')).toLowerCase();
       if(!hay.includes(q)) return false;
     }
     return true;
@@ -485,52 +534,53 @@ function render(){
       </div></div>`;
   }).join('');
 }
-function pushUndo(list){
-  if(!list.length)return;
-  undoStack.push(list.map(r=>({r,prev:r.human_status,prevRating:r.human_rating,prevEff:r.rating})));
-  if(undoStack.length>20)undoStack.shift();
-  $('bundo').disabled=false;
-}
-function applyMark(r,val){if(r.human_status!==val)r.human_status=val;}
-function applyRating(r,val){
-  if(val){r.human_rating=val;r.rating=val;}
-  else{r.human_rating='';r.rating=r._auto_rating||'';}
+async function applyState(ids,fields,hint){
+  if(!ids.length)return;
+  try{
+    const d=await fetch('/api/state',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({ids,fields})}).then(r=>r.json());
+    if(d.error)throw new Error(d.error);
+    lastStateBatch=d.batch_id; $('bundo').disabled=false;
+    const stamp=new Date().toISOString().replace('T',' ').slice(0,23);
+    const byId=new Set(ids.map(String));
+    rows.forEach(r=>{
+      if(!byId.has(String(r.id)))return;
+      Object.entries(fields).forEach(([k,v])=>{r[k]=v;});
+      if('human_rating' in fields) r.rating=fields.human_rating||r._auto_rating||'';
+      r.updated_at=stamp;
+    });
+    sortRows(); updateDBStat(d.summary);
+    $('hint').textContent=hint;
+    render();
+  }catch(e){alert(String(e));}
 }
 function mark(i,val){
-  const r=shown[i];
-  pushUndo([r]); applyMark(r,val);
-  $('hint').textContent=t('hint_marked',{val:t(HUMAN_KEY[val]||val)});
-  render();
+  const r=shown[i]; if(!r)return;
+  applyState([r.id],{human_status:val},t('hint_marked',{val:t(HUMAN_KEY[val]||val)}));
 }
 function markRating(i,val){
-  const r=shown[i];
-  pushUndo([r]); applyRating(r,val);
-  $('hint').textContent=val?t('hint_rating',{val:t(RATING_KEY[val]||val)}):t('hint_rating_reset');
-  render();
+  const r=shown[i]; if(!r)return;
+  applyState([r.id],{human_rating:val},val?t('hint_rating',{val:t(RATING_KEY[val]||val)}):t('hint_rating_reset'));
 }
 function batchMark(val){
-  pushUndo(shown); shown.forEach(r=>applyMark(r,val));
-  $('hint').textContent=t('hint_batch',{val:t(HUMAN_KEY[val]||val),n:shown.length});
-  render();
+  applyState(shown.map(r=>r.id),{human_status:val},t('hint_batch',{val:t(HUMAN_KEY[val]||val),n:shown.length}));
 }
 function batchRating(val){
-  pushUndo(shown); shown.forEach(r=>applyRating(r,val));
-  $('hint').textContent=val?t('hint_batch_rating',{val:t(RATING_KEY[val]||val),n:shown.length}):t('hint_batch_rating_reset',{n:shown.length});
-  render();
+  applyState(shown.map(r=>r.id),{human_rating:val},val?t('hint_batch_rating',{val:t(RATING_KEY[val]||val),n:shown.length}):t('hint_batch_rating_reset',{n:shown.length}));
 }
 function batchClear(){
   const hit=shown.filter(r=>r.human_status);
-  pushUndo(hit); hit.forEach(r=>r.human_status='');
-  $('hint').textContent=t('hint_cleared',{n:hit.length});
-  render();
+  applyState(hit.map(r=>r.id),{human_status:''},t('hint_cleared',{n:hit.length}));
 }
-function undo(){
-  const last=undoStack.pop();
-  if(!last)return;
-  last.forEach(x=>{x.r.human_status=x.prev;x.r.human_rating=x.prevRating;x.r.rating=x.prevEff;});
-  $('bundo').disabled=undoStack.length===0;
-  $('hint').textContent=t('hint_undo',{n:last.length});
-  render();
+async function undo(){
+  if(!lastStateBatch)return;
+  try{
+    const d=await fetch('/api/undo_state',{method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({batch_id:lastStateBatch})}).then(r=>r.json());
+    if(d.error)throw new Error(d.error);
+    lastStateBatch=''; $('bundo').disabled=true;
+    await refreshFromDB(t('hint_undo',{n:d.undone}));
+  }catch(e){alert(String(e));}
 }
 function openModal(i){
   modalList=shown.slice(); modalIdx=i;
@@ -562,7 +612,8 @@ function renderModal(){
   html+=`<h2 style="margin-top:14px">${esc(t('modal_ai_signal'))}</h2>
     <div class="rline">ai-generated <b>${ai.g.toFixed(3)}</b> · ai-assisted <b>${ai.a.toFixed(3)}</b><br>official_art <b>${ai.o.toFixed(3)}</b> · photo_(medium) <b>${ai.p.toFixed(3)}</b></div>
     <div class="judge ${ai.cls}" style="margin:6px 0">${esc(t(AI_KEY[ai.sig]))}${esc(t('modal_ai_note'))}</div>`;
-  html+=`<div id="mrating" title="${esc(t('manual_rating_title'))}">
+  $('mscroll').innerHTML=html;
+  $('mfoot').innerHTML=`<div id="mrating" title="${esc(t('manual_rating_title'))}">
     <span class="k">${esc(t('modal_rating_override'))}</span>
     ${RATING_BTN.map(([v,lab])=>`<button class="${r.rating===v?'sel '+lab:''}" onclick="modalRating('${v}')">${lab}</button>`).join('')}
     <button class="${!r.human_rating?'sel':''}" onclick="modalRating('')" title="${esc(t('rating_reset_title'))}">${esc(t('rating_auto'))}</button>
@@ -576,16 +627,17 @@ function renderModal(){
     <span class="k" style="align-self:center">${modalIdx+1} / ${modalList.length}</span>
     <button onclick="modalStep(1)">${esc(t('modal_next'))}</button>
   </div>`;
-  $('minfo').innerHTML=html;
 }
 function modalMark(val){
   const r=modalList[modalIdx]; if(!r)return;
-  pushUndo([r]); applyMark(r,val); render();
+  applyState([r.id],{human_status:val},t('hint_marked',{val:t(HUMAN_KEY[val]||val)}))
+    .then(()=>{if($('modal').classList.contains('show'))renderModal();});
   modalStep(1);
 }
 function modalRating(val){
   const r=modalList[modalIdx]; if(!r)return;
-  pushUndo([r]); applyRating(r,val); render();
+  applyState([r.id],{human_rating:val},val?t('hint_rating',{val:t(RATING_KEY[val]||val)}):t('hint_rating_reset'))
+    .then(()=>{if($('modal').classList.contains('show'))renderModal();});
   modalStep(1);
 }
 function modalStep(d){
@@ -593,35 +645,19 @@ function modalStep(d){
   if(next<0||next>=modalList.length){$('modal').classList.remove('show');return;}
   modalIdx=next; renderModal();
 }
-const SAFE_CSV=/^[A-Za-z0-9_\-\.]+\.csv$/i;
-function saveTargetName(){
-  if(SAFE_CSV.test(lastCSV)) return lastCSV;
-  const base=lastCSV.replace(/\.csv$/i,'').replace(/[^A-Za-z0-9_\-]/g,'_')||'review';
-  return base+'_reviewed.csv';
-}
-function csvText(list){
-  const head=[...cols];
-  const lines=[head.map(v=>'"'+String(v).replace(/"/g,'""')+'"').join(',')];
-  list.forEach(r=>{
-    const out={...r};
-    if(out.human_rating && out._auto_rating!==undefined) out.rating=out._auto_rating;
-    lines.push(head.map(c=>'"'+String(out[c]??'').replace(/"/g,'""')+'"').join(','));
-  });
-  return lines.join('\r\n');
-}
-function saveCSV(name,list){
-  return fetch('/api/save',{method:'POST',headers:{'Content-Type':'application/json'},
-    body:JSON.stringify({name,text:'\uFEFF'+csvText(list)})})
-    .then(r=>r.json()).then(d=>{if(d.error)throw new Error(d.error);return d;});
-}
 function exportCSV(){
-  const scope=$('expscope').value, list=scope==='filtered'?shown:rows;
-  const base=lastCSV.replace(/(_reviewed|_archived)?\.csv$/i,'').replace(/[^A-Za-z0-9_\-]/g,'_')||'review';
-  const name=base+'_reviewed.csv';
-  saveCSV(name,list).then(d=>{alert(t('export_ok',{n:list.length,path:d.path}));refreshCSVList();})
+  const scope=$('expscope').value, name='reviewed_'+timePart()+'.csv';
+  fetch('/api/export_csv',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({name,scope,filters:currentFilters()})}).then(r=>r.json())
+    .then(d=>{if(d.error)throw new Error(d.error);alert(t('export_ok',{n:d.count,path:d.path}));refreshCSVList();})
     .catch(e=>alert(t('export_fail',{err:e})));
 }
-let lastCSV='review.csv', lastBatchId='', pollTimer=null;
+function exportIndex(){
+  fetch('/api/export_index',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.json())
+    .then(d=>{if(d.error)throw new Error(d.error);alert(t('index_exported',{c:d.counts.character,s:d.counts.style,p:d.counts.pose}));})
+    .catch(e=>alert(t('export_fail',{err:e})));
+}
+let lastBatchId='', pollTimer=null;
 function sanitizePart(s){
   s=String(s||'').trim().replace(/[\\/:*?"<>|]/g,'_').replace(/\s+/g,'_').replace(/^\.+|\.+$/g,'').slice(0,80);
   return s||'unknown';
@@ -675,19 +711,11 @@ async function doArchive(){
     const res=await fetch('/api/archive',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({batch_id,items:plan.map(x=>({file:x.file,dest:x.dest}))})}).then(r=>r.json());
     if(res.error) throw new Error(res.error);
-    const byFrom={}; (res.moved||[]).forEach(m=>byFrom[m.from]=m.to);
-    plan.forEach(x=>{const to=byFrom[x.file]; if(to){x.r.original_file=x.r.original_file||x.old||x.file; x.r.file=to;}});
-    if((res.moved||[]).length && !cols.includes('original_file')) cols.push('original_file');
-    let csvMsg='';
-    if((res.moved||[]).length){
-      lastBatchId=batch_id; $('undarch').disabled=false;
-      const name=saveTargetName();
-      try{await saveCSV(name,rows); lastCSV=name; csvMsg=' '+t('arch_csv_saved',{name}); await refreshCSVList();}
-      catch(err){csvMsg=' '+t('arch_csv_fail',{err});}
-    }
+    if((res.moved||[]).length){lastBatchId=batch_id; $('undarch').disabled=false;}
     $('archpanel').classList.remove('show');
-    $('hint').textContent=t('arch_done',{n:res.moved.length,fail:res.errors.length?t('arch_fail_n',{n:res.errors.length}):''})+csvMsg;
-    refreshRawCount(); render();
+    await refreshFromDB();
+    $('hint').textContent=t('arch_done',{n:res.moved.length,fail:res.errors.length?t('arch_fail_n',{n:res.errors.length}):''});
+    refreshRawCount();
   }catch(e){alert(t('arch_fail',{err:e}));}
 }
 async function undoArchive(){
@@ -696,17 +724,10 @@ async function undoArchive(){
     const res=await fetch('/api/undo_archive',{method:'POST',headers:{'Content-Type':'application/json'},
       body:JSON.stringify({batch_id:lastBatchId})}).then(r=>r.json());
     if(res.error) throw new Error(res.error);
-    const byTo={}; (res.restored||[]).forEach(x=>byTo[x.to]=x.from);
-    rows.forEach(r=>{if(byTo[r.file]) r.file=byTo[r.file];});
     lastBatchId=''; $('undarch').disabled=true;
-    let csvMsg='';
-    if((res.restored||[]).length){
-      const name=saveTargetName();
-      try{await saveCSV(name,rows); lastCSV=name; csvMsg=' '+t('arch_csv_saved',{name}); await refreshCSVList();}
-      catch(err){csvMsg=' '+t('arch_csv_fail',{err});}
-    }
-    $('hint').textContent=t('arch_undo_done',{n:res.restored.length,fail:res.errors.length?t('arch_fail_n',{n:res.errors.length}):''})+csvMsg;
-    refreshRawCount(); render();
+    await refreshFromDB();
+    $('hint').textContent=t('arch_undo_done',{n:res.restored.length,fail:res.errors.length?t('arch_fail_n',{n:res.errors.length}):''});
+    refreshRawCount();
   }catch(e){alert(t('arch_undo_fail',{err:e}));}
 }
 async function refreshRawCount(){
@@ -733,26 +754,27 @@ async function tagRaw(){
           clearInterval(pollTimer); pollTimer=null; $('tagraw').disabled=false;
           if(st.error){$('tagstatus').textContent=t('tag_failed',{err:st.error});alert(t('tag_failed',{err:st.error}));return;}
           $('tagstatus').textContent=t('tag_done',{name:st.out});
-          refreshRawCount(); await refreshCSVList();
-          lastCSV=st.out; loadServer(st.out);
+          refreshRawCount(); await refreshCSVList(); await refreshFromDB();
         }
       }catch(e){clearInterval(pollTimer);pollTimer=null;$('tagraw').disabled=false;}
     },1500);
   }catch(e){$('tagraw').disabled=false;$('tagstatus').textContent='';alert(t('tag_start_fail',{err:e}));}
 }
-$('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;lastCSV=f.name;f.text().then(t=>loadText(t,f.name));});
+$('file').addEventListener('change',e=>{const f=e.target.files[0];if(!f)return;f.text().then(txt=>importCSVToDB(f.name,txt));});
+$('servercsvs').addEventListener('change',e=>{if(e.target.value)loadServer(e.target.value);});
 const drop=$('drop');
 drop.addEventListener('click',()=>$('file').click());
 document.addEventListener('dragover',e=>{e.preventDefault();drop.classList.add('over');});
 document.addEventListener('dragleave',()=>drop.classList.remove('over'));
-document.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&f.name.toLowerCase().endsWith('.csv')){lastCSV=f.name;f.text().then(t=>loadText(t,f.name));}});
-['q','ast','hst','rst','jst','aist'].forEach(id=>$(id).addEventListener('input',render));
+document.addEventListener('drop',e=>{e.preventDefault();drop.classList.remove('over');const f=e.dataTransfer.files[0];if(f&&f.name.toLowerCase().endsWith('.csv')){f.text().then(txt=>importCSVToDB(f.name,txt));}});
+['q','ast','hst','rst','jst','aist','arc'].forEach(id=>$(id).addEventListener('input',render));
 $('ba').onclick=()=>batchMark('pass');
 $('br').onclick=()=>batchMark('reject');
 $('bclear').onclick=batchClear;
 $('bundo').onclick=undo;
 $('bsetrating').onclick=()=>batchRating($('brating').value);
 $('export').onclick=exportCSV;
+$('exportindex').onclick=exportIndex;
 $('openfolder').onclick=()=>fetch('/api/open_folder');
 $('tagraw').onclick=tagRaw;
 $('prevarch').onclick=showArchivePreview;
@@ -798,14 +820,13 @@ document.addEventListener('keydown',e=>{
     else if(e.key==='ArrowLeft'){e.preventDefault();modalStep(-1);}
   }
 });
-fetch('/api/csv_info').then(r=>r.json()).then(list=>{
-  const s=$('servercsvs');
-  list.forEach(x=>{const o=document.createElement('option');o.value=x.name;o.textContent=x.name;s.appendChild(o);});
-  const ok=list.filter(x=>x.rows>0 && x.valid+x.recoverable>=x.rows);
-  const perfect=ok.filter(x=>x.valid===x.rows);
-  const pool=(perfect.length?perfect:ok).sort((a,b)=>b.mtime-a.mtime);
-  if(pool.length){ const pick=pool[0].name; lastCSV=pick; loadServer(pick); }
+refreshFromDB().then(d=>{
+  $('hint').textContent=t('hint_db_loaded',{n:d.rows.length});
 });
+refreshCSVList();
+fetch('/api/history').then(r=>r.json()).then(d=>{
+  if(d.batches&&d.batches.length){lastStateBatch=d.batches[0].batch_id;$('bundo').disabled=false;}
+}).catch(()=>{});
 </script>
 </body>
 </html>"""
@@ -833,6 +854,21 @@ def archive_path_map():
     """Original raw path -> current archived path, based on the archive log."""
     return {e["from"]: e["to"] for e in archive_entries()
             if e.get("from") and e.get("to")}
+
+
+def db():
+    return DB_CONN if DB_CONN is not None else tagger_db.connect(DB_PATH or (BASE_DIR / "data" / "tagger.db"))
+
+
+def db_summary():
+    conn = db()
+    return {
+        "total": conn.execute("SELECT COUNT(*) FROM images").fetchone()[0],
+        "archived": conn.execute("SELECT COUNT(*) FROM images WHERE archived=1").fetchone()[0],
+        "unarchived": conn.execute("SELECT COUNT(*) FROM images WHERE archived=0").fetchone()[0],
+        "human_none": conn.execute("SELECT COUNT(*) FROM images WHERE human_status=''").fetchone()[0],
+        "tags": conn.execute("SELECT COUNT(*) FROM image_tags").fetchone()[0],
+    }
 
 
 PROBE_CODE = (
@@ -949,6 +985,8 @@ def run_tagger(gpu: bool):
         if code != 0:
             raise RuntimeError(("打标进程退出码 " if LANG == "zh" else "Tagger exited with code ") + str(code))
         TAG_STATE["out"] = out.name
+        with DB_LOCK:
+            tagger_db.import_csv(db(), out, preserve_human=True, source="tag", archive_root=ARCHIVE_DIR)
     except Exception as exc:
         TAG_STATE["error"] = str(exc)
     finally:
@@ -1024,7 +1062,28 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/capabilities":
             self.send_json({"gpu": GPU_INFO["backend"] in ("cuda", "rocm"),
                             "backend": GPU_INFO["backend"], "detail": GPU_INFO["detail"],
-                            "raw_count": len(raw_images())})
+                            "raw_count": len(raw_images()), **db_summary()})
+            return
+        if u.path == "/api/images":
+            filters = {k: qs.get(k, [""])[0] for k in ("ast", "hst", "rst", "jst", "aist", "arc", "q")}
+            with DB_LOCK:
+                out = tagger_db.query_images(db(), filters)
+            out["summary"] = db_summary()
+            self.send_json(out)
+            return
+        if u.path == "/api/db_info":
+            self.send_json(db_summary())
+            return
+        if u.path == "/api/three_library":
+            with DB_LOCK:
+                self.send_json(tagger_db.three_library(db()))
+            return
+        if u.path == "/api/history":
+            with DB_LOCK:
+                rows = db().execute(
+                    "SELECT batch_id, source, COUNT(*) AS n, MAX(ts) AS ts "
+                    "FROM state_history GROUP BY batch_id ORDER BY id DESC LIMIT 10").fetchall()
+                self.send_json({"batches": [dict(r) for r in rows]})
             return
         if u.path == "/api/raw":
             self.send_json({"dir": str(RAW_DIR), "count": len(raw_images()),
@@ -1136,6 +1195,9 @@ class Handler(BaseHTTPRequestHandler):
                             moved.append(entry)
                         except Exception as e:
                             errors.append({"file": item.get("file", ""), "error": str(e)})
+                if moved:
+                    with DB_LOCK:
+                        tagger_db.archive_commit(db(), batch_id, moved)
                 self.send_json({"batch_id": batch_id, "moved": moved, "errors": errors})
             except Exception as e:
                 self.send_json({"error": str(e)}, code=400)
@@ -1162,6 +1224,9 @@ class Handler(BaseHTTPRequestHandler):
                 done = {id(e) for e in restored}
                 remain = [e for e in entries if id(e) not in done]
                 ARCHIVE_LOG.write_text("".join(json.dumps(e, ensure_ascii=False) + "\n" for e in remain), encoding="utf-8")
+                if restored:
+                    with DB_LOCK:
+                        tagger_db.undo_archive_batch(db(), batch_id)
                 self.send_json({"batch_id": batch_id, "restored": restored, "errors": errors})
             except Exception as e:
                 self.send_json({"error": str(e)}, code=400)
@@ -1176,6 +1241,71 @@ class Handler(BaseHTTPRequestHandler):
                     if to and not Path(fp).is_file() and Path(to).is_file():
                         mp[fp] = to
                 self.send_json({"map": mp})
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
+            return
+        if self.path == "/api/state":
+            try:
+                data = self.read_json()
+                ids = [int(x) for x in data.get("ids", [])]
+                fields = {k: str(v or "") for k, v in (data.get("fields") or {}).items()
+                          if k in ("human_status", "human_rating", "human_note")}
+                if not ids or not fields:
+                    raise ValueError("empty state update")
+                with DB_LOCK:
+                    bid = tagger_db.set_state(db(), ids, fields, batch_id=str(data.get("batch_id") or ""),
+                                              source="ui")
+                    summary = db_summary()
+                self.send_json({"batch_id": bid, "summary": summary})
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
+            return
+        if self.path == "/api/undo_state":
+            try:
+                data = self.read_json()
+                with DB_LOCK:
+                    n = tagger_db.undo_state_batch(db(), str(data.get("batch_id") or ""))
+                    summary = db_summary()
+                self.send_json({"undone": n, "summary": summary})
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
+            return
+        if self.path == "/api/import_csv":
+            try:
+                data = self.read_json()
+                name = re.sub(r"[^A-Za-z0-9_\-\.]", "_", str(data.get("name") or ""))
+                if not name.lower().endswith(".csv"):
+                    name = "import_" + time.strftime("%Y%m%d_%H%M%S") + ".csv"
+                p = TAG_DIR / name
+                p.write_text(str(data.get("text") or ""), encoding="utf-8")
+                with DB_LOCK:
+                    n = tagger_db.import_csv(db(), p, preserve_human=True, source="import",
+                                             archive_root=ARCHIVE_DIR)
+                    summary = db_summary()
+                self.send_json({"name": name, "rows": n, "summary": summary})
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
+            return
+        if self.path == "/api/export_csv":
+            try:
+                data = self.read_json()
+                name = str(data.get("name") or ("reviewed_" + time.strftime("%Y%m%d_%H%M%S") + ".csv"))
+                if not SAFE_NAME.match(name) or not name.lower().endswith(".csv"):
+                    raise ValueError("bad csv name")
+                scope = data.get("scope", "filtered")
+                with DB_LOCK:
+                    rows = tagger_db.query_images(db(), None if scope == "all" else (data.get("filters") or {}))["rows"]
+                    p = tagger_db.export_csv(db(), TAG_DIR / name, rows=rows)
+                self.send_json({"path": p, "count": len(rows)})
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
+            return
+        if self.path == "/api/export_index":
+            try:
+                with DB_LOCK:
+                    paths = tagger_db.export_three_library(db(), BASE_DIR / "data" / "index")
+                    lib = tagger_db.three_library(db())
+                self.send_json({"paths": paths, "counts": {k: len(v) for k, v in lib.items()}})
             except Exception as e:
                 self.send_json({"error": str(e)}, code=400)
             return
@@ -1195,7 +1325,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    global LANG, HTML, TAG_DIR, THUMB_DIR, RAW_DIR, ARCHIVE_DIR, ARCHIVE_LOG
+    global LANG, HTML, TAG_DIR, THUMB_DIR, RAW_DIR, ARCHIVE_DIR, ARCHIVE_LOG, DB_CONN, DB_PATH
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--data-dir", default=str(DEFAULT_DATA_DIR))
@@ -1211,8 +1341,12 @@ def main():
     ARCHIVE_DIR = base_data / "archived"
     ARCHIVE_LOG = ARCHIVE_DIR / "_archive_log.jsonl"
     for d in (base_data, TAG_DIR, THUMB_DIR, RAW_DIR, ARCHIVE_DIR,
-              base_data / "review", BASE_DIR / "models" / "pixai-tagger-v1.0"):
+              base_data / "review", base_data / "index", BASE_DIR / "models" / "pixai-tagger-v1.0"):
         d.mkdir(parents=True, exist_ok=True)
+    DB_PATH = base_data / "tagger.db"
+    DB_CONN = tagger_db.connect(DB_PATH)
+    if DB_CONN.execute("SELECT COUNT(*) FROM images").fetchone()[0] == 0:
+        tagger_db.migrate(DB_CONN, base_data)
     srv = ThreadingHTTPServer(("127.0.0.1", args.port), Handler)
     url = f"http://127.0.0.1:{args.port}"
     if LANG == "zh":

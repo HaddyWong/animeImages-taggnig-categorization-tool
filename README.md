@@ -28,6 +28,7 @@ animeImages-taggnig-categorization-tool\
 ├── requirements_torch.txt PyTorch official CPU-index dependencies
 ├── tagger_filter.py       Main tagging and confidence-filtering script
 ├── backfill_from_archive.py  Restore human review fields into a re-tagged CSV from archive folders
+├── tagger_db.py           SQLite schema, migration, state history and 3-library index
 ├── review_gui.py          Local review workbench (stdlib HTTP server + single-page frontend)
 ├── tagger_thresholds.json Balanced-profile thresholds, editable without re-running the model
 ├── gpu_python.txt         Optional: manual path(s) to a Python with GPU-enabled torch
@@ -36,8 +37,10 @@ animeImages-taggnig-categorization-tool\
 └── data\
     ├── raw\               Put untagged source images here
     ├── tagged\            Tagging CSVs and human-reviewed exported CSVs
-    ├── review\            Low-confidence review lists
+    ├── review\            Low-confidence review lists and CSV backups
+    ├── index\             Exported 3-library index CSVs (character / style / pose)
     ├── thumbs\            Auto-generated thumbnail cache
+    ├── tagger.db          Local SQLite database (runtime data, excluded from git)
     └── archived\          Archived photos: <time> / <character> / <group> [ / <AI bucket> ]
 ```
 
@@ -58,7 +61,7 @@ animeImages-taggnig-categorization-tool\
 3. **Double-click `一键打标.bat` / `启动复核台.bat` (Chinese) or `tag_images.bat` / `start_review.bat` (English)**.
    - Each script checks whether `python\python.exe` and all dependencies are present. If anything is missing, it automatically calls `安装依赖.bat` or `install_deps.bat` to download and install from official sources — no command line needed.
    - If downloads are slow or blocked, enable your proxy before double-clicking; `pip` automatically honors system proxy environment variables.
-4. Once tagging finishes, the workbench lists every CSV in `data\tagged\` and automatically opens the newest CSV whose image paths are valid (or recoverable from the archive log), so stale history CSVs are not loaded by mistake.
+4. Once tagging finishes, the workbench automatically imports the new CSV into `data\tagger.db` and shows **all tagged images** by default — unreviewed first, then most recently updated. No CSV selection is needed; CSVs are only an import/export format.
 
 ### 2.2 Slimming the package for distribution (optional)
 
@@ -204,11 +207,15 @@ Auto status (`status`):
 
 The workbench ships with a full Chinese/English dictionary (`I18N` in `review_gui.py`) covering every button, filter, card label, rating verdict, modal, alert and status hint. The initial language comes from `--lang zh|en` passed by the launcher; the **Language / 语言** dropdown in the header switches instantly at runtime and remembers your choice in `localStorage`. Background tagging logs also follow the active language. Archive folder names (`通过/待定/剔除`, `AI生成_高置信`, etc.) remain fixed so existing archives are never split by a UI language change.
 
-### Importing CSVs
+### SQLite state management
 
-- The "load server CSV" dropdown lists all CSVs in `data\tagged\`; on startup the workbench picks the most recent file whose `file` paths all resolve (preferring files with zero missing images), rather than simply the last filename alphabetically.
-- If a loaded CSV still points to paths that were later archived, the workbench resolves them via `data\archived\_archive_log.jsonl` (keeping `original_file`) and shows a hint; export the CSV to persist the corrected paths.
-- Use "Select CSV" or drag a CSV onto the page; images are resolved from each row's `file` column, so CSVs from any local path work.
+`data\tagger.db` is the single source of truth for paths, auto tags, human decisions, change history and archive moves. It is **local runtime data and excluded from git** (`.gitignore` ignores `data/**` while keeping `.gitkeep` skeletons); only the schema/migration code `tagger_db.py` is versioned. Cross-machine sync is done by copying the `data\` folder or by CSV import/export.
+
+- **Default view**: with no CSV selected and no filters applied, the workbench shows **every tagged image** sorted by unreviewed first, then `updated_at DESC`.
+- **Three state layers**: auto layer (`status`, `rating`, AI signal, tags) refreshed on re-tagging; human layer (`human_status`, `human_rating`, `human_note`) always takes precedence and is never overwritten by re-tagging; lifecycle layer (`file`, `original_file`, `archived`, `archive_group`).
+- **History & undo**: every human state change is recorded in `state_history` with a batch ID. "Undo last bulk" restores the latest batch even after a browser reload, and archive/undo archive are single transactions updating both files and SQLite.
+- **Migration**: on first start of an empty database, `tagger_db.migrate()` imports all `data\tagged\*.csv` and `data\archived\_archive_log.jsonl`, resolves old raw paths through the log, and backfills `human_status` from the archive folder layout (`通过/待定/剔除` → `pass/review/reject`). Command line: `python\python.exe tagger_db.py`.
+- **CSV interchange**: "Select CSV", drag-and-drop CSV, or "Import server CSV" ingest rows into SQLite (existing human fields are preserved on conflict). "Export reviewed CSV" writes the current filter or all rows to `data\tagged\reviewed_<timestamp>.csv`.
 
 ### Filters (combinable)
 
@@ -219,9 +226,14 @@ The workbench ships with a full Chinese/English dictionary (`I18N` in `review_gu
 | Rating | All / `rating:s` (safe) / `rating:q` (questionable) / `rating:e` (explicit), localized in both languages; matches the **effective** rating including manual overrides |
 | Rating sanity | All / OK / Caution / Borderline-conflict / No score |
 | AI signal | All / High-confidence AI / Likely AI / Likely AI-assisted / None |
-| Keyword | Matches filename, character, tags, reasons, notes |
+| Archive status | All / **Unarchived** / Archived (filters `archived`) |
+| Keyword | Matches filename, character, tags, reasons, notes, archive group |
 
-A typical review queue is **Auto: review + Human: Unreviewed**.
+A typical review queue is **Auto: review + Human: Unreviewed + Unarchived**.
+
+### Three-library index (Phase 4)
+
+`image_tags` stores per-category tags with scores for fast SQL filtering and co-occurrence queries. Click **Export 3-library index** to write `data\index\index_character.csv`, `index_style.csv` and `index_pose.csv` (character / style+copyright / pose+composition anchors) for the downstream prompt-routing pipeline.
 
 ### Manual rating override (i18n)
 
@@ -266,7 +278,7 @@ These labels originate from Danbooru community annotations, generalize poorly to
 
 ### Export
 
-Choose **Current filter only** (default, exports exactly the rows shown) or **All rows** from the export scope dropdown, then click "Export reviewed CSV" to write `data\tagged\<original>_reviewed.csv`, preserving all original columns plus `human_status`, `human_note` and `human_rating`. When a manual rating override exists, the exported `rating` keeps the auto value and `human_rating` stores the override, so "Restore auto" still works after re-import. "Open export folder" reveals the directory in Explorer.
+Choose **Current filter only** (default, exports exactly the rows shown) or **All rows** from the export scope dropdown, then click "Export reviewed CSV" to write `data\tagged\reviewed_<timestamp>.csv` from SQLite, preserving all columns plus `human_status`, `human_note`, `human_rating`, `original_file` and `archive_group`. When a manual rating override exists, the exported `rating` keeps the auto value and `human_rating` stores the override, so "Restore auto" still works after re-import. "Open export folder" reveals the directory in Explorer.
 
 ---
 
@@ -295,7 +307,7 @@ data\archived\<time>\<character>\<group>[\<AI bucket>]\<filename>
 - "Preview archive" lists the count per target directory before anything moves; "Run archive" moves files with `_1` suffixes to avoid overwrites.
 - **Archive scope**: choose **All rows** (default) or **Current filter only** before previewing or running an archive.
 - "Undo last archive" restores a batch in place; every move is logged to `data\archived\_archive_log.jsonl`, and the latest batch remains undoable after a page reload.
-- Archiving automatically writes the updated `file` paths back to the loaded CSV in `data\tagged\` (and appends `original_file` with the earliest origin), so reopening the CSV still shows every image. Undo syncs the CSV back too. If an image is ever missing, the card shows an "Image missing" label instead of a blank thumbnail.
+- Archiving updates `file` / `original_file` / `archived` / `archive_group` in SQLite inside a single transaction (and keeps the text log `data\archived\_archive_log.jsonl` for compatibility); undo restores both files and database state. If an image is ever missing, the card shows an "Image missing" label instead of a blank thumbnail.
 
 Two common workflows:
 1. **Review then archive**: Tag raw → filter "Human: Unreviewed" → mark pass/reject → run archive (default: human decision).
