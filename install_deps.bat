@@ -50,7 +50,11 @@ echo [CHECK] Verifying imports...
 "%PY%" -c "import torch, torchvision, transformers, timm, PIL, pillow_heif, huggingface_hub; print('OK torch', torch.__version__, 'transformers', transformers.__version__, 'PIL', PIL.__version__)" || goto :fail
 
 echo.
+echo [CHECK] Detecting GPU and driver dependencies...
+"%PY%" "%~dp0gpu_setup.py" --check --lang en
+echo.
 echo [DONE] Dependencies ready. Double-click "start_review.bat" or "tag_images.bat".
+echo         For GPU acceleration, run "install_gpu_deps.bat" (downloads matching driver dependencies).
 if /i not "%~1"=="/auto" pause
 exit /b 0
 

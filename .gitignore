@@ -1,5 +1,7 @@
-# 便携 Python 运行时与依赖（目标机器由 安装依赖.bat 自行下载）
+# 便携 Python 运行时与依赖（目标机器由 安装依赖.bat / 安装GPU依赖.bat 自行下载）
 python/
+python_gpu/
+downloads/
 *_embed.zip
 _get-pip.py
 

@@ -50,7 +50,11 @@ echo [检查] 验证依赖导入...
 "%PY%" -c "import torch, torchvision, transformers, timm, PIL, pillow_heif, huggingface_hub; print('OK torch', torch.__version__, 'transformers', transformers.__version__, 'PIL', PIL.__version__)" || goto :fail
 
 echo.
+echo [检查] 检测本机显卡与 GPU 驱动依赖...
+"%PY%" "%~dp0gpu_setup.py" --check --lang zh
+echo.
 echo [完成] 依赖已就绪，双击 "启动复核台.bat" 或 "一键打标.bat" 即可使用。
+echo         如需 GPU 加速，双击 "安装GPU依赖.bat"（会自动下载对应驱动依赖）。
 if /i not "%~1"=="/auto" pause
 exit /b 0
 

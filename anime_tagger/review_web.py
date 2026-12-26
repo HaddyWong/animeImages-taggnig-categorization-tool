@@ -26,6 +26,7 @@ from urllib.parse import parse_qs, urlparse
 from PIL import Image, ImageOps
 
 from . import db as tagger_db
+from . import gpu_setup
 from .constants import IMAGE_EXTS, PROJECT_ROOT
 
 try:
@@ -46,7 +47,32 @@ DB_CONN = None
 DB_PATH = None
 DB_LOCK = threading.Lock()
 GPU_INFO = {"backend": "cpu", "python": "", "torch": "", "detail": "未检测到可用 GPU 环境"}
+GPU_MODE = "auto"
+GPU_INSTALL_STATE = {"running": False, "message": ""}
 TAG_STATE = {"running": False, "lines": [], "out": "", "error": ""}
+
+
+def gpu_mode_file():
+    return (BASE_DIR / "data" / "gpu_mode.txt")
+
+
+def load_gpu_mode():
+    try:
+        v = gpu_mode_file().read_text(encoding="utf-8").strip()
+        return v if v in ("auto", "cpu", "gpu") else "auto"
+    except Exception:
+        return "auto"
+
+
+def save_gpu_mode(mode):
+    global GPU_MODE
+    if mode not in ("auto", "cpu", "gpu"):
+        raise ValueError("bad gpu mode")
+    GPU_MODE = mode
+    p = gpu_mode_file()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(mode, encoding="utf-8")
+    return mode
 ARCHIVE_LOCK = threading.Lock()
 SAFE_NAME = re.compile(r"^[A-Za-z0-9_\-\.]+$")
 LANG = "zh"
@@ -365,6 +391,11 @@ body.light .tile .acts{background:rgba(30,50,90,.025)}
     <div class="titlewrap"><h1 id="viewtitle" data-i18n="nav_photo">相册管理</h1><span class="titlesub">Curation Studio</span></div>
     <span class="pill" id="dbstat"></span>
     <span style="margin-left:auto"></span>
+    <select id="gpumode" data-i18n-title="gpu_mode_title">
+      <option value="auto" data-i18n="gpu_mode_auto">自动模式</option>
+      <option value="cpu" data-i18n="gpu_mode_cpu">CPU 模式</option>
+      <option value="gpu" data-i18n="gpu_mode_gpu">GPU 模式</option>
+    </select>
     <select id="langsel" title="Language / 语言"><option value="zh">中文</option><option value="en">English</option></select>
     <button id="themetoggle" class="iconbtn" title="切换浅色 / Light mode"><span id="themeicon">☾</span></button>
     <input type="file" id="file" accept=".csv">
@@ -741,7 +772,9 @@ const I18N={
     arch_done:'已归档 {n} 张{fail}', arch_fail_n:'，失败 {n} 张', arch_undo_done:'已撤销归档 {n} 张{fail}', arch_undo_fail:'撤销失败：{err}',
     arch_csv_saved:'CSV 已同步更新：{name}', arch_csv_fail:'（CSV 自动同步失败：{err}，请手动导出复核 CSV）',
     tag_starting:'正在启动打标…', tag_failed:'打标失败：{err}', tag_done:'打标完成：{name}', tag_start_fail:'启动打标失败：{err}',
-    detect_gpu:'正在检测 GPU…', detect_done:'GPU 检测完成', detect_fail:'检测失败：{err}', gpu_accel_rocm:'ROCm GPU 加速', gpu_accel_cuda:'CUDA GPU 加速'
+    detect_gpu:'正在检测 GPU…', detect_done:'GPU 检测完成', detect_fail:'检测失败：{err}', gpu_accel_rocm:'ROCm GPU 加速', gpu_accel_cuda:'CUDA GPU 加速',
+    gpu_mode_title:'选择运行模式：自动 / CPU / GPU', gpu_mode_auto:'自动模式', gpu_mode_cpu:'CPU 模式', gpu_mode_gpu:'GPU 模式',
+    gpu_dep_missing:'检测到 {vendor} 显卡但缺少 GPU 驱动依赖，可运行 安装GPU依赖.bat 自动下载', gpu_installing:'正在下载并安装 GPU 依赖…', gpu_install_done:'GPU 依赖安装完成，可切到 GPU 模式'
   },
   en:{
     title:'Anime Dataset Review Workbench', dbstat:'DB <b>{total}</b> · unarchived <b>{unarchived}</b> · unreviewed <b>{human_none}</b>',
@@ -843,7 +876,9 @@ const I18N={
     arch_done:'Archived {n} images{fail}', arch_fail_n:', {n} failed', arch_undo_done:'Undid archive for {n} images{fail}', arch_undo_fail:'Undo failed: {err}',
     arch_csv_saved:'CSV synced: {name}', arch_csv_fail:'(CSV auto-sync failed: {err}; please export reviewed CSV manually)',
     tag_starting:'Starting tagging…', tag_failed:'Tagging failed: {err}', tag_done:'Tagging done: {name}', tag_start_fail:'Failed to start tagging: {err}',
-    detect_gpu:'Detecting GPU…', detect_done:'GPU detection done', detect_fail:'Detection failed: {err}', gpu_accel_rocm:'ROCm GPU acceleration', gpu_accel_cuda:'CUDA GPU acceleration'
+    detect_gpu:'Detecting GPU…', detect_done:'GPU detection done', detect_fail:'Detection failed: {err}', gpu_accel_rocm:'ROCm GPU acceleration', gpu_accel_cuda:'CUDA GPU acceleration',
+    gpu_mode_title:'Choose run mode: Auto / CPU / GPU', gpu_mode_auto:'Auto mode', gpu_mode_cpu:'CPU mode', gpu_mode_gpu:'GPU mode',
+    gpu_dep_missing:'{vendor} GPU detected but driver dependencies are missing; run install_gpu_deps.bat to download them', gpu_installing:'Downloading and installing GPU dependencies…', gpu_install_done:'GPU dependencies installed; you can switch to GPU mode'
   }
 };
 function t(k,v){let s=(I18N[LANG]&&I18N[LANG][k])||I18N.zh[k]||k;if(v)Object.keys(v).forEach(x=>s=s.replace('{'+x+'}',v[x]));return s;}
@@ -1514,6 +1549,13 @@ $('doarch').onclick=doArchive;
 $('undarch').onclick=undoArchive;
 $('openarch').onclick=()=>fetch('/api/open_archive');
 let lastCaps=null;
+function applyGpuMode(){
+  const m=$('gpumode').value;
+  $('usegpu').disabled=(m==='cpu')||!lastCaps||!lastCaps.gpu;
+  if(m==='cpu')$('usegpu').checked=false;
+  else if(m==='gpu')$('usegpu').checked=true;
+  else $('usegpu').checked=!!(lastCaps&&lastCaps.gpu);
+}
 function applyCaps(d){
   lastCaps=d;
   $('rawcount').textContent=d.raw_count;
@@ -1522,7 +1564,12 @@ function applyCaps(d){
     $('gpulabel').style.display='';
     $('gpuname').textContent=t(d.backend==='rocm'?'gpu_accel_rocm':'gpu_accel_cuda');
   } else $('gpulabel').style.display='none';
+  applyGpuMode();
 }
+$('gpumode').addEventListener('change',e=>{
+  fetch('/api/gpu_mode',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({mode:e.target.value})}).then(r=>r.json()).then(applyGpuMode);
+});
 $('redetect').onclick=async()=>{
   $('tagstatus').textContent=t('detect_gpu');
   try{applyCaps(await fetch('/api/redetect',{method:'POST'}).then(r=>r.json()));$('tagstatus').textContent=t('detect_done');}
@@ -1538,6 +1585,15 @@ $('langsel').addEventListener('change',e=>{
 });
 applyI18n();
 fetch('/api/capabilities').then(r=>r.json()).then(applyCaps);
+fetch('/api/gpu_status').then(r=>r.json()).then(d=>{
+  $('gpumode').value=d.mode||'auto';
+  applyGpuMode();
+  if(!d.gpu_ready && d.vendors && d.vendors.length){
+    const v=d.vendors.includes('nvidia')?'NVIDIA':'AMD';
+    $('tagstatus').textContent=t('gpu_dep_missing',{vendor:v});
+    $('tagstatus').title=(d.messages||[]).join('\n');
+  }
+});
 fetch('/api/archives').then(r=>r.json()).then(d=>{
   if(d.batches&&d.batches.length){lastBatchId=d.batches[0];$('undarch').disabled=false;}
 }).catch(()=>{});
@@ -1887,6 +1943,7 @@ def candidate_pythons():
         except Exception:
             pass
 
+    add(BASE_DIR / "python_gpu" / "python.exe")
     cfg = BASE_DIR / "gpu_python.txt"
     if cfg.exists():
         for line in cfg.read_text(encoding="utf-8").splitlines():
@@ -1955,6 +2012,8 @@ def run_tagger(gpu: bool):
         if not files:
             raise RuntimeError("data/raw 中没有图片" if LANG == "zh" else "No images in data/raw")
         out = TAG_DIR / ("auto_" + time.strftime("%Y%m%d_%H%M%S") + ".csv")
+        if GPU_MODE == "cpu":
+            gpu = False
         use_gpu = gpu and GPU_INFO.get("backend") in ("cuda", "rocm") and Path(GPU_INFO["python"]).is_file()
         py = GPU_INFO["python"] if use_gpu else sys.executable
         cmd = [py, str(BASE_DIR / "tagger_filter.py"),
@@ -2054,6 +2113,15 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_bytes(b"ok", "text/plain")
             except Exception as e:
                 self.send_bytes(str(e).encode("utf-8"), code=500)
+            return
+        if u.path == "/api/gpu_status":
+            try:
+                st = gpu_setup.status(LANG)
+                st["mode"] = load_gpu_mode()
+                st["gpu_detected"] = GPU_INFO["backend"] in ("cuda", "rocm")
+                self.send_json(st)
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
             return
         if u.path == "/api/capabilities":
             self.send_json({"gpu": GPU_INFO["backend"] in ("cuda", "rocm"),
@@ -2172,6 +2240,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_bytes(b"not found", code=404)
 
     def do_POST(self):
+        if self.path == "/api/gpu_mode":
+            try:
+                data = self.read_json()
+                mode = save_gpu_mode(str(data.get("mode") or "auto"))
+                self.send_json({"mode": mode, "gpu": GPU_INFO["backend"] in ("cuda", "rocm")})
+            except Exception as e:
+                self.send_json({"error": str(e)}, code=400)
+            return
         if self.path == "/api/redetect":
             info = detect_gpu()
             self.send_json({"gpu": info["backend"] in ("cuda", "rocm"),
