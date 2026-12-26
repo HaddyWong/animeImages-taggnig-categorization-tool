@@ -1,10 +1,18 @@
 # ComfyUI Tagger Portable Toolkit
 
-An all-in-one portable toolkit for **batch tagging → confidence-based filtering → human review → rating/AI-aware archiving** of anime / 2D game character reference images.
+> 中文文档：[README_CN.md](README_CN.md) · Repository: https://github.com/HaddyWong/animeImages-taggnig-categorization-tool.git
+
+An all-in-one portable toolkit for **batch tagging → confidence-based filtering → human review → rating/AI-aware archiving → export** of anime / 2D game character reference images.
 
 It runs completely independently of ComfyUI and never modifies any existing ComfyUI installation. The whole folder can be copied to any Windows x64 machine and used by double-clicking a `.bat` file. The tagging model is `pixai-labs/pixai-tagger-v1.0`, which outputs 30,877 Danbooru-style tags with per-tag confidence scores across six categories (general / character / style / copyright / meta / rating). Its purpose is to prepare a clean character, style and rating reference library for a downstream **"LLM generates structured prompts → ComfyUI batch generation"** pipeline.
 
-> 中文文档见 [README_CN.md](README_CN.md) · Repository: https://github.com/HaddyWong/animeImages-taggnig-categorization-tool.git
+## Highlights
+
+- **Zero-config portable**: embedded Python 3.12.10 with pinned dependencies from official sources; launchers auto-install anything missing.
+- **Human review workbench**: local HTTP service + single-page frontend, Chinese/English i18n, light/dark themes, in-place card marking and rating without opening a detail dialog.
+- **SQLite as the single source of truth**: `data\tagger.db` stores paths, auto tags, human decisions, change history, archive moves, batches and export history; CSVs are an interchange format only.
+- **What you see is what you export**: both reviewed CSV and the three-library index follow the same *Current filter only / All rows* scope, sharing one stable id order across preview, bulk actions and exports.
+- **Data safety**: decode failures separated from model failures; ambiguous external imports abort and roll back; SHA-256 content dedup; per-item archive transactions with compensation; undo guarded against state-type mixing and stale overwrites.
 
 ---
 
@@ -12,71 +20,61 @@ It runs completely independently of ComfyUI and never modifies any existing Comf
 
 ```text
 animeImages-taggnig-categorization-tool\
-├── 启动复核台.bat          Double-click: launch the Web review workbench (Chinese UI, auto-installs deps)
-├── start_review.bat       Double-click: launch the Web review workbench (English UI, auto-installs deps)
-├── 一键打标.bat            Double-click: tag data\raw and export CSV (Chinese console, accepts a dragged folder)
-├── tag_images.bat         Double-click: tag data\raw and export CSV (English console, accepts a dragged folder)
-├── 安装依赖.bat            Double-click: install Python + dependencies from official sources (Chinese output)
-├── install_deps.bat       Double-click: install Python + dependencies from official sources (English output)
-├── 下载模型权重.bat        Double-click: download PixAI Tagger model weights (Chinese output)
-├── download_models.bat    Double-click: download PixAI Tagger model weights (English output)
-├── README.md / README_CN.md   English / Chinese documentation
-├── gpu_python.txt.example Template for manual GPU Python path (copy to gpu_python.txt)
-├── .gitignore             Keeps Python runtime, model weights and image data out of git
-├── requirements.txt       Official PyPI dependencies (pinned versions)
-├── requirements_torch.txt PyTorch official CPU-index dependencies
-├── 回退待复核到raw.bat / rollback_to_raw.bat   Double-click rollback wrapper (Chinese / English)
-├── anime_tagger\           Python package containing the implementation
-│   ├── review_web.py      Local review workbench (stdlib HTTP server + single-page frontend)
-│   ├── db.py               SQLite schema, migration, state history and 3-library index
-│   ├── tagger.py           Tagging and confidence-filtering implementation
+├── 启动复核台.bat / start_review.bat         Double-click: launch the Web review workbench (zh / en)
+├── 一键打标.bat / tag_images.bat             Double-click: tag data\raw or a dragged folder
+├── 安装依赖.bat / install_deps.bat           Double-click: install Python + dependencies from official sources
+├── 下载模型权重.bat / download_models.bat    Double-click: download PixAI Tagger model weights
+├── 安装GPU依赖.bat / install_gpu_deps.bat   Double-click: detect GPU and download driver dependencies + GPU torch
+├── 回退待复核到raw.bat / rollback_to_raw.bat Double-click: move pending/broken archived images back to raw
+├── anime_tagger\                            Implementation package
+│   ├── review_web.py       HTTP routes and single-page frontend (embedded CSS/HTML/JS)
+│   ├── db.py               SQLite schema, migration, queries, archiving, export and 3-library index
+│   ├── tagger.py           Tagging inference and confidence filtering
 │   ├── backfill.py         Restore human review fields from archive folders
 │   ├── rollback.py         Move pending/broken archived images back to raw
-│   ├── downloads.py        Model download implementation
-│   └── constants.py        Shared project paths and image extensions
-├── review_gui.py / tagger_db.py / tagger_filter.py / backfill_from_archive.py / rollback_to_raw.py / download_models.py
-│                          Thin compatibility launchers; existing commands keep working
-├── tests\                  Regression tests using temporary databases and folders only
-├── tagger_thresholds.json Balanced-profile thresholds, editable without re-running the model
-├── gpu_python.txt         Optional: manual path(s) to a Python with GPU-enabled torch
-├── python\                Embedded Python 3.12.10 + site-packages (may be removed for distribution)
-├── models\pixai-tagger-v1.0\  Model weights (~1.9 GB)
+│   ├── downloads.py        Model weight download (--mirror / --force)
+│   ├── gpu_setup.py        GPU / driver dependency detection and runtime installation
+│   └── constants.py        Shared paths and image extensions
+├── review_gui.py / tagger_db.py / tagger_filter.py
+├── backfill_from_archive.py / rollback_to_raw.py / download_models.py / gpu_setup.py
+│                           Thin compatibility launchers; existing commands keep working
+├── tests\                  Regression tests (temporary databases and images only)
+├── tagger_thresholds.json  Balanced-profile thresholds
+├── gpu_python.txt.example  Template for manual GPU Python path (copy to gpu_python.txt)
+├── requirements.txt / requirements_torch.txt  Pinned dependencies
+├── README.md / README_CN.md   English / Chinese documentation
+├── python\                 Embedded Python 3.12.10 + site-packages (CPU mode, excluded from git)
+├── python_gpu\             Isolated GPU Python environment (installed on demand, excluded from git)
+├── downloads\              Downloaded driver installers and bootstrap scripts (excluded from git)
+├── models\pixai-tagger-v1.0\  Model weights (~1.9 GB, excluded from git)
 └── data\
-    ├── raw\               Put untagged source images here
-    ├── tagged\            Tagging CSVs and human-reviewed exported CSVs
-    ├── review\            Low-confidence review lists and CSV backups
-    ├── index\             Exported 3-library index CSVs (character / style / pose)
-    ├── thumbs\            Auto-generated thumbnail cache
-    ├── tagger.db          Local SQLite database (runtime data, excluded from git)
-    └── archived\          Archived photos: <time> / <character> / <group> [ / <AI bucket> ]
+    ├── raw\                Untagged source images
+    ├── tagged\             Auto-tagging CSVs and human-reviewed exported CSVs
+    ├── review\             Low-confidence review lists and CSV backups
+    ├── index\              3-library index CSVs (character / style / pose)
+    ├── thumbs\             420px JPEG thumbnail cache (keyed by path md5)
+    ├── tagger.db           Local SQLite database (excluded from git)
+    └── archived\           Archived photos by hierarchy + _archive_log.jsonl
 ```
 
-> All script paths are resolved relative to their own location; there are no hardcoded drive letters. The entire folder is portable across Windows x64 machines.
->
-> A fresh git clone already ships the folder skeleton (`.gitkeep` placeholders). Every `.bat` launcher and both Python scripts also create any missing `data\*` and `models\pixai-tagger-v1.0` directories automatically — no manual setup needed (you only need to supply the model weights and images).
->
-> **Supported image formats**: `.jpg`, `.jpeg`, `.jfif`, `.png`, `.webp`, `.bmp`, `.tif`, `.tiff`, `.gif`, `.avif`, `.heic`, `.heif` (animated GIFs use the first frame only). HEIC/HEIF decoding is provided by `pillow-heif`, installed automatically with the other dependencies.
+All script paths are resolved relative to their own location; there are no hardcoded drive letters. A fresh clone ships the empty folder skeleton via `.gitkeep`, and every `.bat` launcher also recreates missing directories. Supported image formats: `.jpg`, `.jpeg`, `.jfif`, `.png`, `.webp`, `.bmp`, `.tif`, `.tiff`, `.gif`, `.avif`, `.heic`, `.heif` (animated GIFs use the first frame; HEIC/HEIF via `pillow-heif`).
 
 ---
 
 ## 2. Quick Start
 
-### 2.1 First run on a new Windows machine (easiest)
+### 2.1 First run on a new Windows machine
 
-1. Copy the entire `animeImages-taggnig-categorization-tool` folder to the target Windows x64 machine.
-2. Put images into `data\raw` (or drag any image folder onto the `一键打标.bat` icon).
-3. **Double-click `一键打标.bat` / `启动复核台.bat` (Chinese) or `tag_images.bat` / `start_review.bat` (English)**.
-   - Each script checks whether `python\python.exe` and all dependencies are present. If anything is missing, it automatically calls `安装依赖.bat` or `install_deps.bat` to download and install from official sources — no command line needed.
-   - If downloads are slow or blocked, enable your proxy before double-clicking; `pip` automatically honors system proxy environment variables.
-4. Once tagging finishes, the workbench automatically imports the new CSV into `data\tagger.db` and shows **all tagged images** by default — unreviewed first, then most recently updated. No CSV selection is needed; CSVs are only an import/export format.
+1. Copy the entire folder to the target Windows x64 machine and put images into `data\raw` (or drag an image folder onto `一键打标.bat`).
+2. Double-click `一键打标.bat` (Chinese) or `tag_images.bat` (English). Each launcher checks `python\python.exe` and dependencies, calling `安装依赖.bat` / `install_deps.bat` to install from official sources if anything is missing.
+3. If downloads are slow or blocked, enable your system proxy first; `pip` honors `HTTP_PROXY` / `HTTPS_PROXY`.
+4. Double-click `启动复核台.bat` (Chinese) or `start_review.bat` (English) and open `http://127.0.0.1:8765`. New CSVs are imported into `data\tagger.db` automatically, showing all ingested images by default (unreviewed first, then most recently updated). No CSV selection is needed.
 
-### 2.2 Slimming the package for distribution (optional)
+The launcher language determines console messages, initial Web UI language, and background tagging logs; the header dropdown switches UI language at any time.
 
-`python\Lib\site-packages` is roughly 2 GB. To reduce copy size, delete that directory in the distribution copy while **keeping `python\python.exe` and `python312._pth`**; the first double-click on the target machine restores dependencies automatically. You can even delete the whole `python\` folder — the installer will download the official Python 3.12.10 embeddable package from `python.org` and configure `_pth` for you.
+### 2.2 Model weights
 
-We recommend shipping `models\pixai-tagger-v1.0` with the package (1.9 GB) so each machine does not need to re-download it. On a fresh clone / slim package, **double-click `下载模型权重.bat` (Chinese) or `download_models.bat` (English)** to pull `pixai-labs/pixai-tagger-v1.0` (~1.9 GB) from the official Hugging Face Hub into `models\pixai-tagger-v1.0\`. It auto-creates folders, installs `huggingface_hub` if needed, and skips downloading when all required files are already present.
-
-Extra arguments are passed through to `download_models.py`:
+On a fresh clone / slim package, double-click `下载模型权重.bat` (Chinese) or `download_models.bat` (English) to pull `pixai-labs/pixai-tagger-v1.0` (~1.9 GB) into `models\pixai-tagger-v1.0\`. It skips download when key files are already present and only needs `huggingface_hub` (auto-installed from official PyPI if missing) — no need to install CPU torch just to fetch weights.
 
 | Usage | Command |
 |---|---|
@@ -84,94 +82,38 @@ Extra arguments are passed through to `download_models.py`:
 | Re-check / re-download | `下载模型权重.bat --force` / `download_models.bat --force` |
 | Advanced: manual CLI | `python\python.exe download_models.py --lang en --mirror` |
 
-The mirror uses `https://hf-mirror.com`; you can also set `HF_ENDPOINT` yourself. Enable your proxy before running if downloads are blocked.
+The mirror uses `https://hf-mirror.com`; `HF_ENDPOINT` is also honored.
 
-### 2.3 Manual dependency installation
+### 2.3 Manual dependency installation and distribution slimming
 
-Double-click `安装依赖.bat` (Chinese) or `install_deps.bat` (English). It is idempotent — already satisfied packages are skipped.
+`安装依赖.bat` / `install_deps.bat` is idempotent and runs: download Python 3.12.10 embeddable (if missing) → write `python312._pth` (with `Lib\site-packages`, `import site`) → bootstrap pip (if missing) → install CPU-only `torch==2.16.0+cpu` / `torchvision==0.29.2+cpu` from the PyTorch CPU index → install `transformers==5.27.1`, `timm==1.0.32`, `Pillow==13.0.0`, `pillow-heif==1.9.0`, `numpy==2.5.5`, `huggingface_hub==2.8.0`, `safetensors==0.8.0` from PyPI → import self-check.
 
-| Step | Official source |
-|---|---|
-| 1. Embedded Python 3.12.10 (if missing) | `https://www.python.org/ftp/python/3.12.10/` |
-| 2. Write `python312._pth` (with `Lib\site-packages`, `import site`) | local config |
-| 3. Bootstrap pip (if missing) | `https://bootstrap.pypa.io/get-pip.py` |
-| 4. CPU-only torch / torchvision | `https://download.pytorch.org/whl/cpu` |
-| 5. Remaining dependencies | `https://pypi.org/simple` |
-| 6. Import self-check | prints torch / transformers / Pillow versions |
-
-Pinned versions: `torch==2.16.0+cpu`, `torchvision==0.29.2+cpu`, `transformers==5.27.1`, `timm==1.0.32`, `Pillow==13.0.0`, `pillow-heif==1.9.0`, `numpy==2.5.5`, `huggingface_hub==2.8.0`, `safetensors==0.8.0`.
+For distribution, delete `python\Lib\site-packages` (~2 GB) while keeping `python\python.exe` and `python312._pth`; or delete the whole `python\` folder and let the launcher restore it on first use.
 
 ---
 
-## 3. Double-Click Entrypoints (Chinese / English)
+## 3. CLI Reference
 
-Every entrypoint has a Chinese and an English launcher; the language you launch with determines console messages, the initial Web UI language, and background tagging logs.
+Use the bundled `python\python.exe`. Root-level `.py` files are thin compatibility launchers (portable Python's isolated mode does not add the script directory to `sys.path`, so each launcher inserts the project root explicitly).
 
-| Function | Chinese launcher | English launcher |
-|---|---|---|
-| Review workbench | `启动复核台.bat` | `start_review.bat` |
-| Batch tagging | `一键打标.bat` | `tag_images.bat` |
-| Dependency installer | `安装依赖.bat` | `install_deps.bat` |
-| Model weights downloader | `下载模型权重.bat` | `download_models.bat` |
+| Script | Main flags |
+|---|---|
+| `tagger.py` (`tagger_filter.py`) | `--input` (default `data\raw`, recursive), `--out` (default `data\tagged\auto_<timestamp>.csv`), `--review` (default `review_<out name>`), `--model`, `--thresholds`, `--device cpu\|cuda`, `--min-score 0.05`, `--inspect`, `--limit`, `--lang zh\|en` |
+| `review_web.py` (`review_gui.py`) | `--port 8765`, `--data-dir` (default `data`), `--no-browser`, `--lang zh\|en` |
+| `db.py` (`tagger_db.py`) | `--db`, `--data-dir`, `--no-migrate`, `--export-index`, `--lang` |
+| `rollback.py` (`rollback_to_raw.py`) | `--apply` (omit for dry-run), `--scope review\|broken\|all`, `--db`, `--data-dir`, `--lang` |
+| `backfill.py` (`backfill_from_archive.py`) | `--data-dir`, `--csv`, `--lang` |
+| `downloads.py` (`download_models.py`) | `--mirror`, `--force`, `--lang` |
 
-### `一键打标.bat` / `tag_images.bat`
-
-- Tags all images under `data\raw` recursively by default; **drag any image folder onto the bat icon** to tag a specific folder instead.
-- Uses the portable CPU-only torch: universal across AMD / NVIDIA, roughly 10 s per image.
-- Passes `--lang zh` or `--lang en` to `tagger_filter.py` for localized console output.
-- Writes `data\tagged\auto_YYYYMMDD_HHMMSS.csv` and `review_auto_YYYYMMDD_HHMMSS.csv`.
-- Unreadable images become `reject` rows and processing continues. Model, GPU, or system failures abort the whole run with a non-zero exit code; temporary CSVs are removed and are not imported as successful results.
-- To use GPU acceleration (typically several times faster than CPU), see Section 7.
-
-### `启动复核台.bat` / `start_review.bat`
-
-- Starts a local Web service at `http://127.0.0.1:8765` with `--lang zh` or `--lang en` as the initial UI language, and opens the browser automatically.
-- If port 8765 is already in use, another instance is running — just refresh your browser; or pick another port:
-
-```bash
-python\python.exe review_gui.py --port 8766 --lang en
-```
-
-### `安装依赖.bat` / `install_deps.bat`
-
-- Standalone environment repair / reinstall; called automatically with `/auto` by the launchers above (skips the trailing pause on success).
-
-### `下载模型权重.bat` / `download_models.bat`
-
-- Pulls `pixai-labs/pixai-tagger-v1.0` into `models\pixai-tagger-v1.0\` via `download_models.py`; idempotent (skips when already complete).
-- Only needs `huggingface_hub` (installed automatically from official PyPI if missing); does not download the larger CPU torch just to fetch weights.
-- Extra args such as `--mirror` and `--force` are forwarded (`下载模型权重.bat --mirror`).
+`--device cuda` works on both AMD ROCm and NVIDIA CUDA; a custom GPU Python can also be set in `gpu_python.txt` (see `gpu_python.txt.example`).
 
 ---
 
-## 4. Tagging Script `tagger_filter.py`
+## 4. Tagging and Thresholds
 
-### CLI usage
+`tagger.py` recursively scans the input directory and writes a main CSV plus a `review_` list; temporary `.part` files prevent partial outputs. Model/GPU/system errors abort the whole batch with a non-zero exit code and clean up temporary CSVs; the `.bat` launchers check `errorlevel` and never report success by mistake. Unreadable images are recorded as `reject` and processing continues.
 
-```bash
-python\python.exe tagger_filter.py \
-  --input "data\raw" \
-  --out "data\tagged\my_batch.csv" \
-  --thresholds "tagger_thresholds.json" \
-  --device cpu
-```
-
-| Flag | Description |
-|---|---|
-| `--input` | Image directory (recursive) |
-| `--out` | Output CSV path; timestamped filename if omitted |
-| `--review` | Review-list CSV path; defaults to `data\review\review_<out name>` |
-| `--model` | Model path; defaults to `models/pixai-tagger-v1.0` |
-| `--thresholds` | Threshold JSON; defaults to the bundled `tagger_thresholds.json` |
-| `--device` | `cpu` (default) or `cuda` (both AMD ROCm and NVIDIA CUDA use `cuda`) |
-| `--min-score` | Raw score floor for tags, default `0.05`; `meta` internally uses `0.001` to reliably capture AI-signal tags |
-| `--limit N` | Process only the first N images (smoke test) |
-| `--lang` | Console output language: `zh` (default) or `en` |
-| `--inspect` | Print per-category tag counts for one image without writing CSV |
-
-### Balanced-profile thresholds (`tagger_thresholds.json`)
-
-PixAI v1.0's official defaults lean toward recall (e.g. `character` 0.27), so they need to be raised for data curation:
+Balanced-profile thresholds (`tagger_thresholds.json`; PixAI v1.0 defaults lean toward recall, e.g. `character` 0.27):
 
 | Setting | Value | Effect |
 |---|---:|---|
@@ -179,89 +121,48 @@ PixAI v1.0's official defaults lean toward recall (e.g. `character` 0.27), so th
 | `character` | 0.75 | High-confidence named-character threshold |
 | `character_recall` | 0.27 | Candidate-character recall threshold; top-2 gap < `runner_up_margin` (0.10) → `ambiguous_character` |
 | `rating` | 0.41 | At least one rating class reaches consensus |
-| `style` / `copyright` / `meta` | 0.30 / 0.50 / 0.20 | Recorded only, not hard gates (these heads are sparse on illustrations) |
+| `style` / `copyright` / `meta` | 0.30 / 0.50 / 0.20 | Recorded only, not hard gates |
+| `min_general_tags` | 5 | Minimum general tag count |
+| `runner_up_margin` | 0.10 | Runner-up character score margin |
 
 Auto status (`status`):
+
 - `auto_accept`: ≥5 general tags, named character ≥0.75, rating consensus ≥0.41, no character ambiguity
 - `review`: missing one of the above, but not obviously invalid
-- `reject`: <2 general tags and no high-confidence character (typically corrupt files, non-anime, or heavily cropped)
+- `reject`: <2 general tags and no high-confidence character (typically corrupt, non-anime, or heavily cropped)
 
-`reasons` lists the failed checks: `few_general_tags`, `no_high_conf_character`, `ambiguous_character`, `no_rating_consensus`.
+`reasons` lists failed checks: `few_general_tags`, `no_high_conf_character`, `ambiguous_character`, `no_rating_consensus`. `--min-score` defaults to `0.05` (`meta` internally uses `0.001` to reliably capture AI-signal tags).
 
-### CSV columns
-
-| Column | Meaning |
-|---|---|
-| `file` | Absolute image path |
-| `status` / `reasons` | Auto decision and failed checks |
-| `top_character` / `char_score` | Highest-confidence named character and score |
-| `runner_up_character` / `runner_up_score` | Second-best character and score (ambiguity check) |
-| `top_style` / `style_score` | Style tag and score |
-| `rating` / `rating_score` | Effective Danbooru rating (`rating:s` / `rating:q` / `rating:e`) and model top-class score |
-| `human_rating` | Manual rating override appended on review export; when set, `rating` reflects this value and is used for filtering and archiving |
-| `general_tag_count` / `general_tags` | Count and `\|`-separated list of passing general tags |
-| `style_tags` / `copyright_tags` / `character_candidates` | Style / IP / character candidate lists |
-| `ai_generated_score` / `ai_assisted_score` / `official_art_score` / `photo_medium_score` | Weak AI-related meta-head scores |
-| `ai_signal` | `high_ai` / `likely_ai` / `ai_assisted` / `none` |
-| `raw_scores` | JSON of top scores per category |
-| `human_status` / `human_note` | Appended on review CSV export |
-| `original_file` | Appended after archiving, preserving the pre-archive path |
+CSV has **30 columns**: `file`, `status`, `reasons`, `top_character`, `char_score`, `runner_up_character`, `runner_up_score`, `top_style`, `style_score`, `rating`, `rating_score`, `general_tag_count`, `general_tags`, `style_tags`, `copyright_tags`, `character_candidates`, `ai_generated_score`, `ai_assisted_score`, `official_art_score`, `photo_medium_score`, `ai_signal`, `raw_scores`, `human_status`, `human_note`, `human_rating`, `original_file`, `archive_group`, `archived`, `dataset`, `trained`. Tag lists are `|`-separated; `raw_scores` is a category-truncated JSON map.
 
 ---
 
-## 5. Human Review Workbench `review_gui.py`
+## 5. Human Review Workbench
 
-### Language switching (i18n)
+Service at `http://127.0.0.1:8765`. Chinese/English dictionaries (`I18N.zh` / `I18N.en`) are fully aligned; UI state (theme, language, sidebar, wall expansion, tidy, export scope) is persisted in `localStorage`.
 
-The workbench ships with a full Chinese/English dictionary (`I18N` in `anime_tagger/review_web.py`) covering every button, filter, card label, rating verdict, modal, alert and status hint. The initial language comes from `--lang zh|en` passed by the launcher; the **Language / 语言** dropdown in the header switches instantly at runtime and remembers your choice in `localStorage`. Background tagging logs also follow the active language. Archive folder names (`通过/待定/剔除`, `AI生成_高置信`, etc.) remain fixed so existing archives are never split by a UI language change.
+### 5.1 Four views and responsibility boundaries
 
-### SQLite state management
-
-`data\tagger.db` is the single source of truth for paths, auto tags, human decisions, change history and archive moves. It is **local runtime data and excluded from git** (`.gitignore` ignores `data/**` while keeping `.gitkeep` skeletons); schema and migration code lives in `anime_tagger/db.py`. Cross-machine sync is done by copying the `data\` folder or by CSV import/export.
-
-- **Default view**: with no CSV selected and no filters applied, the workbench shows **every tagged image** sorted by unreviewed first, then `updated_at DESC`.
-- **Three state layers**: auto layer (`status`, `rating`, AI signal, tags) refreshed on re-tagging; human layer (`human_status`, `human_rating`, `human_note`) always takes precedence and is never overwritten by re-tagging; lifecycle layer (`file`, `original_file`, `archived`, `archive_group`).
-- **History & undo**: every human state change is recorded in `state_history` with a unique batch ID. Undo accepts only human-state (`source='ui'`) batches and refuses to overwrite a value changed later. Archive moves are journaled per item with database-failure compensation; a partial undo updates only files actually restored.
-- **Migration**: on first start of an empty database, `tagger_db.migrate()` imports all `data\tagged\*.csv` and `data\archived\_archive_log.jsonl`, resolves old raw paths through the log, and backfills `human_status` from the archive folder layout (`通过/待定/剔除` → `pass/review/reject`). Command line: `python\python.exe tagger_db.py`.
-- **CSV interchange**: "Select CSV", drag-and-drop CSV, or "Import server CSV" ingest rows into SQLite (existing human fields are preserved on conflict). "Export reviewed CSV" writes the current filter or all rows to `data\tagged\reviewed_<timestamp>.csv`.
-
-### Code architecture and tests
-
-Root `.py` files are thin compatibility launchers. Implementation lives in the `anime_tagger` package and regression tests in `tests`. Existing launcher commands remain unchanged. Run all tests with:
-
-```bash
-python\python.exe -m unittest discover -s tests -v
-```
-
-The tests use temporary SQLite databases and image folders; they do not touch `data\tagger.db` or real image files.
-
-### Filters (combinable)
-
-| Filter | Options |
+| View | Owns |
 |---|---|
-| Auto decision | All / Auto: pass / Auto: review / Auto: reject (filters `status`) |
-| Human review | All / Unreviewed / Human: pass / Human: maybe / Human: reject (filters `human_status`) |
-| Rating | All / `rating:s` (safe) / `rating:q` (questionable) / `rating:e` (explicit), localized in both languages; matches the **effective** rating including manual overrides |
-| Rating sanity | All / OK / Caution / Borderline-conflict / No score |
-| AI signal | All / High-confidence AI / Likely AI / Likely AI-assisted / None |
-| Archive status | All / **Unarchived** / Archived (filters `archived`) |
-| Keyword | Matches filename, character, tags, reasons, notes, archive group |
+| **Photo management** `#view-photo` | Filtering, photo wall (expanded by default; toggle with the small logo button), **view-only** detail dialog, archive status filter, Hide toolbars |
+| **Tagging & export** `#view-tagx` | Full independent filters + quick scopes, raw tagging / GPU redetect, in-place decisions (Pass/Maybe/Reject) and rating (s/q/e/reset) on tiles, bulk actions, archive execution / undo, reviewed CSV & 3-library index export, external import and batch manager |
+| **History** `#view-hist` | State change history and undo entry |
+| **Audit log** `#view-audit` | Latest 300 audited operations |
 
-A typical review queue is **Auto: review + Human: Unreviewed + Unarchived**.
+The two photo pages have **fully independent filter states** (`photoFilters` 11 fields / `tagxFilters` 13 fields, sharing `filterRows()`): Photo management has no tagging, export, bulk actions or archive execution; Tagging & export controls use the `tx` prefix and add training status + batch filters. The sidebar supports detail / icon-only modes and drag resizing (150–380px); dark (default) / light themes are switchable.
 
-### Three-library index (Phase 4)
+### 5.2 Filtering and marking
 
-`image_tags` stores per-category tags with scores for fast SQL filtering and co-occurrence queries. Click **Export 3-library index** to write `data\index\index_character.csv`, `index_style.csv` and `index_pose.csv` (character / style+copyright / pose+composition anchors) for the downstream prompt-routing pipeline.
+Combinable filters: keyword, auto decision (`status`), human status (`human_status`), effective rating (including manual overrides), rating sanity, AI signal, archive status, training status, batch, general tag-count range, updated-date range. Date fields are locale-neutral `YYYY-MM-DD` text (also accepting `/`). A typical review queue is **Auto: review + Human: Unreviewed + Unarchived**.
 
-### Manual rating override (i18n)
+- **In-place marking**: Tagging & export preview tiles carry Pass / Maybe / Reject and s/q/e/reset keys directly; no detail dialog needed. All actions are keyed by image `id` and use a cached stable order (`tagxList()`), so marking never makes cards jump.
+- **Detail dialog**: only the Tagging & export dialog can mark. Shortcuts: **A/1 pass, S/2 maybe, D/3 reject, ←/→ previous/next, Esc close**; marking auto-advances. The Photo management dialog is view-only. The dialog uses ~88% of the viewport with fixed-position action buttons.
+- **Bulk and undo**: Pass all / Reject all / Clear human marks / Apply rating / Undo last bulk (up to 20 steps), all with confirmation dialogs showing affected counts. Changes are recorded in `state_history` with UUID batch IDs; undo only accepts `source='ui'` batches on `human_status/human_rating/human_note` and refuses to overwrite rows changed later.
 
-Every card and the full-size modal include a **Manual rating** row with `s / q / e` buttons plus **Restore auto**. Clicking a rating sets `human_rating` and updates the effective `rating` (shown with a "Manual rating" tag on the card); the rating sanity verdict still displays the model's raw `s/q/e` probabilities for reference. The bulk toolbar on Tagging & export also offers a **Bulk set manual rating** dropdown + **Apply rating** button acting on that page's current filter. All rating labels, tooltips, hints and stat counts are localized in both Chinese and English, and rating changes are covered by **Undo last bulk** / single-row undo like human status marks.
+### 5.3 Card contents and rating rules
 
-### Card contents
-
-Each card shows a thumbnail, auto badge (top-left), human badge (top-right, white outline), filename, character and score, effective rating plus raw `s/q/e` scores, one-line rating sanity verdict, AI generated / assisted / photo scores with badges, IP, general tags, failed-check reasons, and the manual rating buttons. Thumbnails are generated and cached server-side in `data\thumbs\` so the browser stays responsive.
-
-### Rating sanity rules
+Cards show a thumbnail, auto badge (top-left), human badge (top-right, white outline), filename, character and score, effective rating plus raw `s/q/e` scores, one-line rating sanity verdict, AI generated / assisted / photo scores and badges, IP, general tags, failed-check reasons and manual rating buttons. 420px JPEG thumbnails are generated and cached server-side in `data\thumbs\`.
 
 PixAI's `rating` classes are **independent probabilities that do not sum to 1**, so high `e` and `q` simultaneously is normal. Verdicts combine the margin between the top two scores with Danbooru semantic tags:
 
@@ -277,171 +178,172 @@ PixAI's `rating` classes are **independent probabilities that do not sum to 1**,
 
 The semantic line between `q` and `e` is **direct visibility of sexual organs or explicit sexual acts**, not merely nudity: `nipples` + `micro_bikini` is usually still `q`. Tags can also produce false positives, so the final call is always visual.
 
-### AI-generation signal (weak reference, not a detector)
-
-Full probabilities for `ai-generated`, `ai-assisted`, `official_art`, and `photo_(medium)` from the `meta` head are extracted into dedicated columns:
-
-- `ai-generated ≥0.80` → `high_ai`
-- `ai-generated ≥0.50` → `likely_ai`
-- `ai-assisted ≥0.50`, or `≥0.25` with `ai-generated ≥0.20` → `ai_assisted`
-- otherwise → `none`
-
-These labels originate from Danbooru community annotations, generalize poorly to newer generators (SDXL / Flux / Qwen-Image), and **are used only for source stratification and rough filtering — never for automatic rejection or archive gating**. Metadata fingerprints are not reliable either: ComfyUI/SD `parameters` fields are typically stripped when JPGs are re-saved. Older CSVs without the dedicated columns automatically fall back to `raw_scores.meta`.
-
-### One-click marking and keyboard shortcuts
-
-- On Tagging & export → **Export scope**, each tile has **Pass / Maybe / Reject** keys and rating s/q/e/reset keys, plus a bulk-marking row above the preview.
-- Bulk toolbar below the **Tagging & export** filter bar (its own current filter only): **Pass all (A)**, **Reject all (D)**, **Clear human marks**, **Undo last bulk** (up to 20 steps) and bulk rating. Photo management no longer offers bulk actions.
-- Click a thumbnail on Tagging & export for the full-size modal with **Pass / Maybe / Reject**, rating overrides, a "Rating sanity" bar and "AI signal" details. Shortcuts: **A/1 pass, S/2 maybe, D/3 reject, ←/→ previous/next image, Esc close**; marking auto-advances for rapid triage. The Photo management dialog is view-only.
-
-### Export
-
-Choose **Current filter only** (default, exports exactly the rows shown) or **All rows** from the export scope dropdown, then click "Export reviewed CSV" to write `data\tagged\reviewed_<timestamp>.csv` from SQLite, preserving all columns plus `human_status`, `human_note`, `human_rating`, `original_file` and `archive_group`. When a manual rating override exists, the exported `rating` keeps the auto value and `human_rating` stores the override, so "Restore auto" still works after re-import. "Open export folder" reveals the directory in Explorer.
+**AI-generation signal** (weak Danbooru meta-head reference, not a detector): `ai-generated ≥0.80` → `high_ai`; `≥0.50` → `likely_ai`; `ai-assisted ≥0.50`, or `≥0.25` with `ai-generated ≥0.20` → `ai_assisted`; otherwise `none`. Used only for source stratification and rough filtering, never for automatic rejection or archive gating. Do not rely on `parameters` metadata (usually stripped when JPGs are re-saved); older CSVs fall back to `raw_scores.meta`.
 
 ---
 
-## 6. Tagging `data\raw` and Archiving
+## 6. Export
 
-The workbench turns tagging → review → archiving into a closed loop.
+The **Export scope** dropdown (`expscope`) applies to **both reviewed CSV and the three-library index**:
 
-### Tagging raw
+- **Current filter only** (default): exports the exact image ids shown on the page; preview, dialog, bulk actions and export share `tagxList()`'s stable order.
+- **All rows**: ignores filters and exports the entire library; the UI marks "All rows (filters inactive)" and disables quick-scope chips.
 
-Shows `raw pending N`; clicking **"Tag raw & load"** runs `tagger_filter.py` in the background with live progress, generates `auto_YYYYMMDD_HHMMSS.csv`, and loads it into the workbench. When a GPU-enabled Python is detected, a **ROCm GPU acceleration** or **CUDA GPU acceleration** checkbox appears (checked by default); on machines without one it is hidden and portable CPU is used. "Redetect GPU" reloads detection without restarting the server.
+### 6.1 Export reviewed CSV
 
-### Archive layout
+Writes `data\tagged\reviewed_<timestamp>.csv` with all 30 columns plus `human_status`, `human_note`, `human_rating`, `original_file`, `archive_group`. With a manual rating override, `rating` keeps the auto value while `human_rating` stores the override, so **Restore auto** still works after re-import. Each export is recorded in `export_history` and `audit_log`; the Export history dialog can list or delete records (records only, CSV files stay on disk).
+
+### 6.2 Export three-library index
+
+Uses the **same export scope** to write `data\index\index_character.csv` (`name,count,avg_score`), `index_style.csv` (`name,count`) and `index_pose.csv` (`name,count`) — tag-**frequency** summaries for character / style+copyright / pose+composition anchors, capped at 200 tags per library. The confirmation and completion dialogs explicitly state the scope, the number of images used, and that the output is tag counts rather than image rows.
+
+> The three-library index is a tag aggregation, not a per-image training manifest: it has no image paths, representative samples or quality filters, and cannot be treated as a complete training dataset.
+
+### 6.3 External data import and training-version management
+
+- **Import external data**: enter an image folder path (optionally a tagging CSV); images are **copied** into `data\library\<batch>\` (originals untouched) and ingested under the batch name. CSV supports this tool's 30-column format or Danbooru-style `file, tags[, rating]`. Paths are matched by absolute path or source-root-relative path first; a basename-only match is accepted only when unique, and ambiguous names abort and roll back. Copy mode reuses identical content by SHA-256, avoiding duplicate `_1` files. Images not covered by the CSV are still ingested for later tagging. Failed imports roll back database rows and remove newly created copies.
+- **Batch manager**: shows source, image count, trained count and train status, with **Mark trained / Unmark / Delete records**. Deleting removes only the database records; disk images and CSVs are kept. The `own` batch (original local data) can be marked trained/untrained but cannot be deleted or reused as an import batch name.
+- **Merged export**: tick batches in the batch manager (`own` checked by default) → **Export checked batches merged** to combine local and external batches into one CSV with `dataset` and `trained` columns. After training, mark the batch trained and filter **Training status: Untrained** to avoid training on the same data twice.
+
+---
+
+## 7. Archiving and Rollback
+
+The workbench closes the loop tagging → review → archiving. Archive tools live under **More tools** on the Tagging & export page.
 
 ```text
 data\archived\<time>\<character>\<group>[\<AI bucket>]\<filename>
 ```
 
-| Level | Options |
-|---|---|
-| Time | Date `YYYY-MM-DD` or batch `YYYYMMDD_HHMM` |
-| Character | From `top_character`, sanitized; empty → `unknown` |
-| Group | `Human decision` (pass/maybe/reject, default), `Rating s/q/e` (s_safe/q_questionable/e_explicit, respecting manual rating overrides), or `Auto decision` |
-| AI bucket (optional) | When **"Split by AI generation"** is checked: `AI生成_高置信` / `AI生成_疑似` / `AI辅助` / `非AI_无信号` |
+- **Scope**: **All rows** (default) or **Current filter only** (follows that page's independent filter `tagxShown`), shared by preview and execution. Already-archived rows are skipped with a count in the preview; `/api/archive` also refuses moves whose source is inside the archive root (idempotent).
+- **Grouping**: `Human decision` (pass/maybe/reject, default), `Rating s/q/e` (s_safe/q_questionable/e_explicit, respecting manual rating overrides), or `Auto decision`. By default **only human-reviewed images are archived**; check "Include unreviewed" to archive everything by rating.
+- **Hierarchy**: default `Time → Character → Group`. Four dropdowns can combine and reorder Time / Character / Human decision / Rating s-q-e / Auto decision / AI generation (duplicates ignored, filename last). Checking "Split by AI generation" adds `AI生成_高置信` / `AI生成_疑似` / `AI辅助` / `非AI_无信号`. With a custom hierarchy, `backfill_from_archive.py`'s legacy layout assumption no longer applies — use CSV import to restore human decisions.
+- **Execution and undo**: **Preview archive** shows target directory counts before **Run archive** moves files (`_1` suffix avoids overwrites). Each move updates the file, journal and SQLite in a per-item transaction, with compensation if the DB fails. Every move is logged to `data\archived\_archive_log.jsonl`; **Undo last archive** restores a batch in place, and partial undo updates only files actually restored. Missing images show an "Image missing" label instead of a blank thumbnail.
 
-- By default **only human-reviewed images are archived**; check "Include unreviewed" to archive everything (e.g. purely by rating).
-- "Preview archive" lists the count per target directory before anything moves; "Run archive" moves files with `_1` suffixes to avoid overwrites.
-- **Archive scope**: the archive toolbar lives under **More tools** on Tagging & export. Choose **All rows** (default) or **Current filter only** (that page's independent filter, `tagxShown`) before previewing or running an archive. Already-archived rows are skipped, with a count in the preview; the server also refuses moves whose source is inside the archive root.
-- "Undo last archive" restores a batch in place; every move is logged to `data\archived\_archive_log.jsonl`, and the latest batch remains undoable after a page reload.
-- Archiving journals each move and updates `file` / `original_file` / `archived` / `archive_group` in a per-item SQLite transaction; a database failure compensates the file and log. The compatibility log is `data\archived\_archive_log.jsonl`. Partial undo updates only files actually restored, leaving failed moves and their database/log records aligned. If an image is ever missing, the card shows an "Image missing" label instead of a blank thumbnail.
-
-Two common workflows:
-1. **Review then archive**: Tag raw → filter "Human: Unreviewed" → mark pass/reject → run archive (default: human decision).
-2. **Quick rating-only sort**: Tag raw → group = `Rating s/q/e` → check "Include unreviewed" (optionally "Split by AI generation") → run archive.
-
-### Re-tagging archived images and restoring human decisions
-
-Because `tagger_filter.py --input` accepts any directory, you can rebuild one complete CSV from the archive tree without moving files back to `raw`:
+**Re-tagging archived images**: `tagger.py --input` accepts any directory, so you can rebuild a complete CSV from the archive tree without moving files back to `raw`:
 
 ```bash
-"<path-to-GPU-python>\python.exe" tagger_filter.py \
-  --input "data\archived" --out "data\tagged\all_archived.csv" --device cuda
+"<path-to-GPU-python>\python.exe" tagger_filter.py --input "data\archived" --out "data\tagged\all_archived.csv" --device cuda
 python\python.exe backfill_from_archive.py --csv "data\tagged\all_archived.csv"
 ```
 
-`backfill_from_archive.py` reads `<time>\<character>\<group>[/<ai_group>]\<file>` to restore `human_status` (通过/待定/剔除 → pass/review/reject), carries over `human_rating` and `human_note` from older CSVs via `_archive_log.jsonl`, and appends `archive_group`. It is idempotent and backs up the original CSV once to `data\review\<stem>_pre_backfill.csv`.
+`backfill_from_archive.py` reads `<time>\<character>\<group>[/<ai group>]\<file>` to restore `human_status`, carries over `human_rating` and `human_note` via `_archive_log.jsonl`, appends `archive_group`, and backs up the original CSV once to `data\review\<stem>_pre_backfill.csv`.
 
-### External data import and training-version management
-
-The right side of the **Tagging & export** toolbar offers **Import external data** and **Batch manager**, so someone else's tagged dataset can be merged into your library with training provenance:
-
-- **Import external data**: enter an image folder path (optionally a tagging CSV). Images are **copied** into `data\library\<batch>\` (originals untouched) and recorded under the batch name. Identical file content is reused on repeated import instead of creating duplicate copies. CSV paths are matched by absolute path or source-root-relative path first; a basename-only match is accepted only when it is unique, and ambiguous names abort the import. Two CSV formats are supported: this tool's 28-column format (lossless), or Danbooru-style `file, tags[, rating]` (tags split on comma/semicolon, rating mapped to s/q/e). Images not covered by the CSV are still imported bare for later tagging. Failed imports roll back database rows and remove newly created copies.
-- **Confirmation dialogs**: exports (review CSV / 3-library index / merged batch export) and archiving also ask for confirmation and show how many rows will be written.
-- **Collapsed by default**: both photo walls start collapsed and are toggled with a small **image-logo button** in the toolbar (state remembered); advanced toolbars (bulk + archive) also start collapsed behind **More tools / Hide tools** on Tagging & export. Filter bars stay visible so both pages can filter photos immediately. *Hide toolbars* works on both pages, collapsing every filter/advanced bar and the chips while keeping the top bar and common buttons; persisted, with a language-aware label.
-- **Light / dark theme**: the moon / sun button in the top bar switches between the default dark theme and a light theme; the choice is stored in `localStorage`.
-- **Visual hierarchy**: brand block with SVG navigation icons, frosted top bar, card-style toolbars, consistent radii / shadows / accent gradients, and clear breathing room between the toolbars and the image grid.
-- **Four pages**: Photo management (home: basic filters, photo viewing, archive state), Tagging & export (full independent filters, raw tagging/GPU, inline marking, bulk review, archive execution, CSV & 3-library export, external import, batch manager), History, Audit log — switched via a left navigation sidebar with fade-in transitions.
-- **Navigation sidebar**: toggle between detail and icon-only modes (the »/« button, remembered across sessions); when expanded its left edge drags to resize (150–380px, width remembered).
-- **Motion**: view fade/slide transitions, panel slide-in, button/card transitions with press feedback, card hover lift, dialog fade-in.
-- **Detail dialog**: fixed at about 88% of the screen with the image fitted adaptively; on Tagging & export the right-side action buttons (rating / pass / maybe / reject / navigation) stay in the same spot for every photo, while the Photo management dialog is view-only.
-- **Panel closing**: archive preview, import, batch manager, export history and audit log panels keep their Close button pinned at the panel's top-right corner, always visible; Esc closes them too.
-- **Confirmation dialogs**: every bulk action (pass all / reject all / apply rating / clear marks / mark batch trained) asks for confirmation and shows how many images it will touch; mistakes can be undone via *Undo last bulk*.
-- **Filter granularity**: rating filter gains a *No rating* option; new filters for general tag-count range (min / max) and updated-date range (from / to) also apply to *export current filter*. The independent filter bar on Tagging & export covers file / character / tag / IP / status search, auto verdict, human status, rating, rating verdict, AI signal, archive, training status, batch, tag-count and date ranges. Date fields are locale-neutral `YYYY-MM-DD` text inputs (also accepting `YYYY/MM/DD`), so English mode never renders OS-localized year/month/day segments.
-- **Audit log**: all key operations (state changes, bulk actions, undo, archive, undo archive, raw tagging, CSV import, dataset import, dataset mark/delete, exports, export-record deletion) are written to the SQLite `audit_log` table; the *Audit log* dialog shows the last 300 entries.
-- **Export history**: every export is recorded in the SQLite `export_history` table (filename, scope, filters, row count, time); the *Export history* dialog lists and deletes records (records only — CSV files stay on disk).
-- **Batch manager**: each batch shows source, image count, trained count and train status, with actions **Mark trained / Unmark / Delete records**. Deleting removes only the batch's database records — image files and CSVs on disk are kept. The `own` batch (original local data) can be marked trained/untrained but cannot be deleted, and `own` cannot be used as an import batch name.
-- **Training exclusion**: once a batch is marked trained, set **Training status: Untrained** on the Tagging & export filter bar to exclude it from the export scope; export and bulk actions follow that page's filters, so the same data is never trained on twice.
-- **Merged export**: tick batches in the batch manager (`own` is checked by default) → **Export checked batches merged** to combine your images with external batches into one CSV (two new columns `dataset` and `trained`; older CSVs without these columns import as `own` / untrained, fully backward compatible).
-
-### Page responsibilities (both pages show photos)
-
-The two pages keep **fully independent filter states** (`photoFilters` / `tagxFilters`) and never read or write each other's controls. Responsibilities follow the image lifecycle:
-
-| Page | Data | Owns | Photo wall |
-|---|---|---|---|
-| Photo management | Images already in the library (SQLite / CSV) | **Three things only**: filter with its own controls, view photos and their details, check archive state (archive-status filter). No tagging, bulk actions, export or archive execution | Full cards (this page's filter), view only; clicking opens a larger image with details, no marking controls |
-| Tagging & export | Pre-ingest raw queue + outgoing export scope | **Full independent filters** (incl. training status & batch), quick scope, raw tagging / GPU, inline human decisions & rating overrides on tiles, bulk review, **archive execution / undo**, external import, batch manager & training marks, CSV / 3-library export | Compact tiles, **Export scope** by default, switchable to **Raw queue**; export-scope tiles can be marked directly |
-
-- **Archive execution belongs to Tagging & export**: the archive toolbar (preview / run / undo / hierarchy) sits under **More tools** there, and its *Current filter only* scope follows that page's filter result (`tagxShown`). Photo management only filters and displays archive state; it never moves files.
-- **Archiving is idempotent**: images already inside the archive folder are never archived again. `archivePlan()` skips `archived=1` rows and the preview reports how many were skipped; `/api/archive` also rejects any source under the archive root. This avoids the old behaviour of renaming files to `_1`, hopping between hierarchy folders and polluting the archive log.
-- **Independent, complete and linked filters**: each page reads only its own controls, so changing the photo-page search never changes the tagging page's preview or export scope. The Tagging & export bar covers file / character / tag / IP / status search, auto verdict, human status, rating, rating verdict, AI signal, archive status, training status, batch, tag-count and date ranges. **Active filters** chips, **Clear filters**, **Quick scope** (Pull untagged / Only maybe / Only rejected) and the bulk-marking row all live **inside that same filter bar**, linked to the **Raw queue / Export scope** switch in the ingest bar, the stat line, the export scope, the preview wall and the exported ids. Switching to *All rows* clearly marks filters inactive and disables the quick-scope chips.
-- **No detail dialog required**: preview tiles carry pass / maybe / reject keys and s/q/e/reset rating keys that act in place; the bulk-marking row, detail dialog (A/S/D shortcuts) and bulk-review toolbar are on the same page. Everything goes through `applyState`, keyed by image id; Photo management cards and dialog are view-only.
-- **No standalone preview row**: the photo preview is toggled by a small logo button in the toolbar, and the **Raw queue / Export scope** switch sits with the ingest / tagging controls instead of its own row. Both walls and the advanced toolbars start collapsed, with remembered state.
-- **Raw images cannot be marked**: they are not in the database yet, so their dialog only shows the image and paging controls, with a hint to run **Tag raw & load** first. Once tagging finishes the wall switches to **Export scope**.
-- **What you see is what you export**: "Current filter only" passes the exact image ids shown on the page to the server; the preview order stays stable when marking, and drives the detail dialog, bulk actions and exported ids.
-
-The database schema is upgraded to v2: a new `datasets` table plus `images.dataset` / `images.trained` columns. Existing databases migrate automatically on first connect; all pre-existing rows land in the `own` batch as untrained.
-
-### Rolling back incompletely tagged archived images to `raw`
-
-Images already auto-accepted (`status=auto_accept`) do not need re-tagging. To pull only the remaining ones back for manual work, double-click `rollback_to_raw.bat` (Chinese: `回退待复核到raw.bat`), or run:
+**Rolling back pending/broken images to `raw`**: double-click `rollback_to_raw.bat` (Chinese: `回退待复核到raw.bat`), or run:
 
 ```bash
 python\python.exe rollback_to_raw.py --scope review --lang en        # dry run, no changes
 python\python.exe rollback_to_raw.py --apply --scope review --lang en # execute
 ```
 
-The default `review` scope selects archived rows with `status=review`, broken paths, or empty `human_status`, **moves** (never deletes) them into `data\raw`, and updates SQLite (`archived=0`, `human_status=''`, `state_history`), `_archive_log.jsonl`, and `data\tagged\all_archived.csv` in sync. Use `--scope broken` for broken/unreviewed only, or `--scope all` for the whole archive. Then filter **Unarchived / Human: Unreviewed** in the workbench and finish the manual decisions — no extra auto-tagging pass required.
+Default `review` scope selects archived rows with `status=review`, broken paths, or empty `human_status`, **moves** (never deletes) them into `data\raw`, and updates SQLite (`archived=0`, `human_status=''`, `state_history`), `_archive_log.jsonl` and `data\tagged\all_archived.csv` in sync. `--scope broken` targets broken/unreviewed only; `--scope all` rolls back the whole archive.
 
 ---
 
-## 7. GPU Acceleration and Cross-Machine Use
+## 8. Database and Reliability
 
-The portable Python ships with CPU-only torch (universal, ~10 s/image). If the target machine already has a ComfyUI environment with GPU-enabled torch, the workbench detects and reuses it — no multi-GB CUDA/ROCm wheels inside the portable package:
+`data\tagger.db` (schema version 3) has 8 tables: `meta`, `images`, `image_tags` (`image_id` + category + tag + score), `datasets`, `state_history`, `archive_moves`, `audit_log`, `export_history`. On first start of an empty database, migration imports `data\tagged\*.csv` and `data\archived\_archive_log.jsonl`, resolves old raw paths through the log, and backfills `human_status` from archive folders.
 
-1. `gpu_python.txt` in the package root (manual Python path(s), highest priority)
-2. Environment variable `TAGGER_GPU_PYTHON`
-3. Auto-scan common paths on all drives (at drive root and under common first-level folders such as `ai`, `Apps`, `Software`, `Tools`): `StabilityMatrix\Data\Packages\ComfyUI\venv\Scripts\python.exe`, `ComfyUI\venv\Scripts\python.exe`, `ComfyUI_windows_portable\python_embeded\python.exe`
-4. Portable Python itself
+Three state layers: auto layer (`status`, `rating`, AI signal, tags) refreshed on re-tagging; human layer (`human_status`, `human_rating`, `human_note`) always takes precedence and is never overwritten; lifecycle layer (`file`, `original_file`, `archived`, `archive_group`).
 
-Each candidate is probed with `torch.cuda.is_available()`; `torch.version.hip` distinguishes AMD ROCm from NVIDIA CUDA. Both use `--device cuda`. Speedup over CPU depends on the GPU model and driver; the first call may include one-time driver/kernel initialization.
+Hardened boundaries:
 
-Direct GPU command example (replace the interpreter path with your own GPU-enabled Python):
+- Human undo accepts only `source='ui'` human fields with UUID batch IDs, never archive/training history.
+- CSV import rolls back all rows on error; an existing non-empty `original_file` is never overwritten by a blank value on re-tagging.
+- Decode failures become `reject`; model/GPU/system errors abort non-zero and clean temporary CSVs.
+- External import prefers full paths, aborts on ambiguous basenames, and deduplicates by SHA-256.
+- Archiving uses per-item transactions, pre-checks unregistered files, compensates on DB failure, and undoes only actually restored items.
+
+---
+
+## 9. Tests and Development
 
 ```bash
-"<path-to-GPU-python>\python.exe" tagger_filter.py \
-  --input "data\raw" \
-  --device cuda
+"F:\comfyui-tagger\python\python.exe" -m unittest discover -s tests -v
 ```
 
-> `gpu_python.txt` contains machine-specific paths — **do not commit it to git**. The repository ships `gpu_python.txt.example` instead.
+**24** regression tests, all using temporary SQLite databases and temporary images — never touching the real library:
+
+| Test file | Count | Coverage |
+|---|---:|---|
+| `test_db_regressions.py` | 7 | New/legacy CSV import, whole-import rollback, human undo boundaries, archive transactions and partial undo |
+| `test_archive_api.py` | 4 | Archive API validation, DB failure compensation, undo history isolation, partial undo alignment |
+| `test_tagger_errors.py` | 3 | Bad image continues, model error non-zero exit, temporary CSV cleanup |
+| `test_import_dataset.py` | 4 | Ambiguous basename rollback, content hash dedup, path ownership, `original_file` preservation |
+| `test_export_index_scope.py` | 3 | Row-scoped 3-library aggregation, scoped export files, API `scope`/`ids` and empty results |
+| `test_gpu_setup.py` | 3 | Hardware/driver status report, missing interpreter probe, CPU/GPU mode persistence and validation |
+
+The frontend remains embedded in `review_web.py` (~2,500 lines); there are no automated DOM tests yet.
 
 ---
 
-## 8. Troubleshooting
+## 10. GPU Acceleration, Driver Detection and Mode Selection
 
-| Symptom | Fix |
+The portable Python ships with CPU-only torch (universal, ~10 s/image). GPU dependencies are **fully isolated** in `python_gpu\`, so CPU mode always works and users can freely pick **Auto / CPU / GPU mode** in the workbench header (persisted in `data\gpu_mode.txt`).
+
+### 10.1 Driver dependency detection during dependency install
+
+`安装依赖.bat` / `install_deps.bat` calls `gpu_setup.py --check` after installing CPU dependencies, detecting the actual GPU and its driver dependencies on the current machine:
+
+| Vendor | GPU detection | Driver dependencies | GPU torch |
+|---|---|---|---|
+| AMD | `Win32_VideoController` name contains AMD / Radeon | `System32\amdhip64_7.dll` / `amdhip64_6.dll` / `amdhip64.dll`, `HIP_PATH` / `ROCM_PATH`, `C:\Program Files\AMD\ROCm`, `python_gpu\...\_rocm_sdk_core\bin` | AMD official `repo.radeon.com/rocm/windows/rocm-rel-7.2.1/` `rocm_sdk_core` / `devel` / `libraries_custom` + `torch 2.9.1+rocm7.2.1` (cp312; HIP SDK 7.2.1 needs Adrenalin 26.2.2+) |
+| NVIDIA | Name contains NVIDIA | `nvidia-smi`, `System32\nvcuda.dll` / `nvml.dll` and driver version | PyTorch official `download.pytorch.org/whl/cu128` `torch 2.9.1+cu128` + `torchvision 0.24.1+cu128` (CUDA 12.8 runtime ships in pip wheels; needs a matching NVIDIA driver) |
+
+### 10.2 Automatic download when dependencies are missing
+
+Double-click `安装GPU依赖.bat` (Chinese) or `install_gpu_deps.bat` (English):
+
+1. Detects GPU and driver dependencies. If AMD lacks the HIP runtime, downloads the ~1.75 GB official HIP SDK installer (`AMD-Software-PRO-Edition-26.Q3-Win11-For-HIP.exe`, bundling PRO 26.Q3 driver) into `downloads\` and prints the elevated silent-install command (`Start-Process ... -ArgumentList '-install','-install-log',... -NoNewWindow -Wait`); if NVIDIA lacks a driver, prints the official driver download page.
+2. Copies the embedded Python runtime to `python_gpu\` (without CPU torch), bootstraps pip, then installs matching GPU torch, ROCm SDK and remaining dependencies from official sources.
+3. Verifies `torch.cuda.is_available()`; once successful, select **GPU mode** in the workbench header.
+
+CLI: `python\python.exe gpu_setup.py --check [--status-json] [--lang en]`; `python\python.exe gpu_setup.py --install [--install-driver] [--vendor amd|nvidia]`. `--install-driver` also downloads the driver installer (AMD installation still requires Administrator privileges).
+
+### 10.3 Mode selection and reuse of existing GPU environments
+
+The header **Auto / CPU / GPU** dropdown controls whether tagging uses the GPU; Tagging & export also has a **GPU acceleration** checkbox and **Redetect GPU** button. Even without `python_gpu\`, the workbench probes existing GPU Pythons in this order:
+
+1. `python_gpu\python.exe` (installed by this tool)
+2. `gpu_python.txt` in the package root (manual path(s), highest override priority)
+3. Environment variable `TAGGER_GPU_PYTHON`
+4. Auto-scan common paths on all drives (at drive root and under `ai`, `Apps`, `Software`, `Tools`): `StabilityMatrix\Data\Packages\ComfyUI\venv\Scripts\python.exe`, `ComfyUI\venv\Scripts\python.exe`, `ComfyUI_windows_portable\python_embeded\python.exe`
+
+Each candidate is probed with `torch.cuda.is_available()`; `torch.version.hip` distinguishes AMD ROCm from NVIDIA CUDA. Both use `--device cuda`. `gpu_python.txt` contains machine-specific paths — **do not commit it to git**.
+
+---
+
+## 11. Troubleshooting and Known Limitations
+
+| Symptom / Topic | Explanation / Fix |
 |---|---|
-| Bat flashes and closes / `ModuleNotFoundError` | Run `安装依赖.bat` or `install_deps.bat` first; check network / proxy |
-| Port 8765 already in use | Another workbench instance is running — refresh the browser, or use `--port 8766` |
-| Code changes not reflected in the page | On Windows multiple Python processes can listen on 8765; kill the old `python.exe` by PID and restart |
+| Bat flashes and closes / `ModuleNotFoundError` | Run `安装依赖.bat` or `install_deps.bat`; check network / proxy |
+| Slow downloads or blocked Hugging Face | Enable your system proxy; use `下载模型权重.bat --mirror` or set `HF_ENDPOINT` |
+| New AMD PC stuck in CPU mode | Usually missing the HIP runtime (`amdhip64_*.dll`): run `安装GPU依赖.bat` to download the AMD HIP SDK installer, install it elevated (needs Adrenalin 26.2.2+ driver), rerun the script, then select **GPU mode** |
+| New NVIDIA PC stuck in CPU mode | Confirm `nvidia-smi` works and the driver supports CUDA 12.8; then run `安装GPU依赖.bat` to install CUDA torch into `python_gpu\` |
+| Port 8765 in use / stale page code | `allow_reuse_address` is enabled; after restarting, confirm with `netstat -ano \| findstr 8765` that **exactly one** instance is LISTENING, otherwise requests randomly hit the old HTML |
 | Card shows "No score" | Corrupt file (e.g. mismatched extension) or decode failure; reject it |
-| Many `unknown` / `no_high_conf_character` | Cropping, occlusion or low resolution lowered character confidence; use manual review or CCIP character clustering later |
+| Many `unknown` / `no_high_conf_character` | Cropping, occlusion or low resolution lowered character confidence; use manual review or later same-character clustering |
 | Unsure about a q/e boundary | Filter "Rating sanity = Borderline-conflict", check `\|e−q\|` and semantic tags, then decide visually |
-| HEIC / AVIF images are skipped | Make sure `pillow-heif` is installed (run `安装依赖.bat` / `install_deps.bat`); supported extensions are listed in Section 1 |
+| HEIC / AVIF images skipped | Make sure `pillow-heif` is installed (re-run the dependency installer); see Section 1 |
 | Does ComfyUI need a restart? | No. This is an independent preprocessing workflow; it registers no ComfyUI nodes and never modifies an existing ComfyUI installation |
+| Exported CSV overwrote a previous one | Filename precision is date/minute and `open("w")` overwrites silently; rename important exports |
+| Raw preview incomplete | `/api/raw` previews only the first 200 images; tagging itself is not limited |
+| Can the 3-library index be used for training? | No. It is a tag-frequency table; before training, filter same-theme data, drop censored/low-quality images, compose captions and normalize sizes |
+| Local service security boundary | Trusted local use only: no Host/Origin checks or session token, `/img?path=` can read any local image path, write endpoints do not enforce JSON or a body size limit |
+| Other open items | Tagging/archiving concurrency and program-level single instance, startup reconciliation after archive crashes, `rollback_to_raw` file/DB compensation, stale `archive_moves` after batch deletion, human status value validation, `sync_tags()` only triggered by general/raw_scores changes, no offline threshold reclassification |
 
 ---
 
-## 9. Downstream Integration
+## 12. Downstream Integration
 
-The output is ready for prompt engineering:
+Typical pipeline: `data\raw` → auto-tag and ingest → filter **Auto: review + Human: Unreviewed + Unarchived** on Tagging & export → mark in place → run archive → export reviewed CSV and 3-library index with **Current filter only** → feed prompt routing and dataset curation.
 
-- `top_character` + `character_candidates` → character anchor library (`character_id`)
-- `general_tags` + `style_tags` + `copyright_tags` → style clusters and Danbooru prompt anchors
-- `rating` / `nsfw_level` → three-tier NSFW prompt and negative-prompt routing (s→1, q→2, e→3)
-- `human_status=pass` + archive folders → semantic verification and natural-language captioning with a multimodal LLM such as qwen4-35b-a3b, and later per-style / per-character LoRA training
+| Output | Downstream use |
+|---|---|
+| `top_character` + `character_candidates` | Character anchor library (`character_id`) |
+| `general_tags` + `style_tags` + `copyright_tags` | Style clusters and Danbooru prompt anchors |
+| `rating` / `human_rating` | s / q / e prompt and negative-prompt routing |
+| `human_status=pass` + archive folders | Semantic verification, natural-language captioning, and per-style / per-character training sets |
 
-Run "tag → review → archive" on your current set first to validate the `tagger_thresholds.json` profile, then scale up to 120–150 images (4–5 style clusters × 25–30 images).
+`raw_scores` is truncated to top24 per category, so it cannot be used to reliably lower thresholds offline; edit `tagger_thresholds.json` and re-run tagging instead.
